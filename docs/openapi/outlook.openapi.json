@@ -1,0 +1,3782 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Minerva Outlook API",
+    "version": "1.0.0",
+    "description": "Interface between the Minerva Outlook add-in and the Minerva backend. All routes start with `/outlook`, because the backend also serves other clients.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{host}/api/outlook/v1",
+      "description": "Installation of the customer",
+      "variables": {
+        "host": {
+          "default": "minerva.example.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Session",
+      "description": "Sign-in, linking and logout"
+    },
+    {
+      "name": "Settings",
+      "description": "User settings"
+    },
+    {
+      "name": "Reports",
+      "description": "Reporting emails"
+    },
+    {
+      "name": "Micro learning",
+      "description": "Lessons shown while sending"
+    }
+  ],
+  "paths": {
+    "/session": {
+      "post": {
+        "operationId": "createSession",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Create a session",
+        "description": "First request of the add-in. Every valid Microsoft token gets a session. If the account is not linked yet, the session has the state `link_required`.",
+        "security": [
+          {
+            "entraToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Session created",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                },
+                "examples": {
+                  "linked": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "sessionToken": "mns_4pX2vK9sQ7bTfR1mZc8YhW3nLd6JgE0aUoVi5NtBqSk",
+                      "state": "active",
+                      "expiresAt": "2027-01-12T10:00:00Z",
+                      "user": {
+                        "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                        "displayName": "Anna Example"
+                      }
+                    }
+                  },
+                  "notLinked": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "sessionToken": "mns_4pX2vK9sQ7bTfR1mZc8YhW3nLd6JgE0aUoVi5NtBqSk",
+                      "state": "link_required",
+                      "expiresAt": "2027-01-12T10:00:00Z",
+                      "user": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `AUTH_TOKEN_REJECTED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "AUTH_TOKEN_REJECTED": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "Microsoft sign-in was not accepted",
+                      "errorKey": "AUTH_TOKEN_REJECTED",
+                      "errorReferenceCode": "5d317557-eca7-41b8-bc67-8dad1ee07291",
+                      "errorReferenceId": "9c7b865c-6c1d-4dbb-a19a-62f0f3a3847e",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `TENANT_UNKNOWN`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "TENANT_UNKNOWN": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "This organization is not allowed",
+                      "errorKey": "TENANT_UNKNOWN",
+                      "errorReferenceCode": "f15f3a1f-621a-4bf1-b443-cc34302db627",
+                      "errorReferenceId": "e3371451-bb93-4b65-ba37-c2b7e9dd7547",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": null,
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session/link": {
+      "post": {
+        "operationId": "linkAccount",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Link a Minerva account",
+        "description": "Requires a session in the state `link_required`. The `sessionId` stays the same, but a new `sessionToken` is issued and the old one becomes invalid.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              },
+              "example": {
+                "username": "anna.example",
+                "password": "example-password"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Linked, session is active",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                },
+                "example": {
+                  "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                  "sessionToken": "mns_4pX2vK9sQ7bTfR1mZc8YhW3nLd6JgE0aUoVi5NtBqSk",
+                  "state": "active",
+                  "expiresAt": "2027-01-12T10:00:00Z",
+                  "user": {
+                    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                    "displayName": "Anna Example"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: `VALIDATION_FAILED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The request is invalid",
+                      "errorKey": "VALIDATION_FAILED",
+                      "errorReferenceCode": "9a620cd5-d7a9-4c35-94f0-13b098359f6f",
+                      "errorReferenceId": "2cbc8938-e43a-4cc6-b9cc-7e5863aef9c1",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false,
+                      "fieldErrors": [
+                        {
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_CREDENTIALS_INVALID`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_CREDENTIALS_INVALID": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Username or password is wrong",
+                      "errorKey": "LINK_CREDENTIALS_INVALID",
+                      "errorReferenceCode": "fc12f8ee-216d-4bd3-a368-0e4159df6360",
+                      "errorReferenceId": "061c0c82-ddc0-47a8-92e2-e76082222492",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "fix_input",
+                      "retryable": true
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with the current state: `LINK_CONFLICT`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_CONFLICT": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "This Microsoft account is already linked",
+                      "errorKey": "LINK_CONFLICT",
+                      "errorReferenceCode": "3742ab59-49d9-4980-92ef-95e1770a7a57",
+                      "errorReferenceId": "2a45c0e8-0feb-4adc-8a60-b34c4014a45f",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Wrong content type: `UNSUPPORTED_MEDIA_TYPE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The content type is not supported",
+                      "errorKey": "UNSUPPORTED_MEDIA_TYPE",
+                      "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
+                      "errorReferenceId": "f10f3f33-1e27-4062-81de-6d18e781221c",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `LINK_LOCKED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_LOCKED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Too many failed login attempts",
+                      "errorKey": "LINK_LOCKED",
+                      "errorReferenceCode": "a48ecf1d-42f6-49c2-844a-e20192059126",
+                      "errorReferenceId": "ebdc7fc8-b9c1-4a29-9ef0-be99529dba25",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 300
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unlinkAccount",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Logout",
+        "description": "Removes the link between this Microsoft account and the Minerva account, and ends all sessions of this link.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Get the user settings",
+        "description": "Installation defaults combined with the overrides of the user.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddinSettings"
+                },
+                "example": {
+                  "mode": "manual",
+                  "automaticReportType": "suspicious",
+                  "spamEnabled": true,
+                  "reasonsEnabled": true,
+                  "reasons": [
+                    {
+                      "id": "a1f0c3d2-7b64-4e19-8c05-3d2e1f4b5a69",
+                      "label": "Unknown sender"
+                    },
+                    {
+                      "id": "b2e1d4c3-8a75-4f20-9d16-4e3f2a5c6b70",
+                      "label": "Suspicious link"
+                    }
+                  ],
+                  "freeTextEnabled": true,
+                  "microLearningEnabled": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/check": {
+      "post": {
+        "operationId": "checkMessage",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Check a message and create the draft",
+        "description": "Returns the existing report of this user and message, or creates a draft with a new `reportId`. Can be repeated without creating duplicates.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              },
+              "example": {
+                "itemId": "AAMkAGI2example-rest_id=",
+                "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of the check",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResponse"
+                },
+                "examples": {
+                  "open": {
+                    "value": {
+                      "result": "open",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "automaticAllowed": true
+                    }
+                  },
+                  "alreadyReported": {
+                    "value": {
+                      "result": "already_reported",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "reportedAt": "2027-01-12T09:02:10Z",
+                      "undoUntil": "2027-01-12T09:12:10Z"
+                    }
+                  },
+                  "deactivated": {
+                    "value": {
+                      "result": "deactivated"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: `VALIDATION_FAILED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The request is invalid",
+                      "errorKey": "VALIDATION_FAILED",
+                      "errorReferenceCode": "9a620cd5-d7a9-4c35-94f0-13b098359f6f",
+                      "errorReferenceId": "2cbc8938-e43a-4cc6-b9cc-7e5863aef9c1",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false,
+                      "fieldErrors": [
+                        {
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Wrong content type: `UNSUPPORTED_MEDIA_TYPE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The content type is not supported",
+                      "errorKey": "UNSUPPORTED_MEDIA_TYPE",
+                      "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
+                      "errorReferenceId": "f10f3f33-1e27-4062-81de-6d18e781221c",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{reportId}": {
+      "get": {
+        "operationId": "getReport",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Get the status of a report",
+        "description": "Used during an undo.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          },
+          {
+            "$ref": "#/components/parameters/ReportId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportStatusResponse"
+                },
+                "example": {
+                  "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                  "status": "completed",
+                  "undoUntil": "2027-01-12T09:12:10Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: `REPORT_NOT_FOUND`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "REPORT_NOT_FOUND": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The report was not found",
+                      "errorKey": "REPORT_NOT_FOUND",
+                      "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
+                      "errorReferenceId": "b118b9e4-a2bb-4d3f-b910-e8e585da2f74",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{reportId}/details": {
+      "put": {
+        "operationId": "submitReport",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Submit the report",
+        "description": "Completes the report. The server then reads the raw email itself. Repeating an identical request changes nothing.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          },
+          {
+            "$ref": "#/components/parameters/ReportId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDetails"
+              },
+              "example": {
+                "type": "suspicious",
+                "automatic": false,
+                "feedback": {
+                  "reasonIds": [
+                    "a1f0c3d2-7b64-4e19-8c05-3d2e1f4b5a69",
+                    "b2e1d4c3-8a75-4f20-9d16-4e3f2a5c6b70"
+                  ],
+                  "freeText": "I am not expecting a parcel."
+                },
+                "client": {
+                  "language": "de-DE",
+                  "screen": {
+                    "width": 1920,
+                    "height": 1080,
+                    "pixelRatio": 2
+                  },
+                  "platform": "OfficeOnline",
+                  "outlookVersion": "15.20.0.0",
+                  "addinVersion": "1.0.0"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report received",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportStatusResponse"
+                },
+                "examples": {
+                  "manual": {
+                    "value": {
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "status": "received"
+                    }
+                  },
+                  "automatic": {
+                    "value": {
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "status": "received",
+                      "undoUntil": "2027-01-12T09:12:10Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: `VALIDATION_FAILED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The request is invalid",
+                      "errorKey": "VALIDATION_FAILED",
+                      "errorReferenceCode": "9a620cd5-d7a9-4c35-94f0-13b098359f6f",
+                      "errorReferenceId": "2cbc8938-e43a-4cc6-b9cc-7e5863aef9c1",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false,
+                      "fieldErrors": [
+                        {
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `ADDIN_DEACTIVATED`, `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ADDIN_DEACTIVATED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The add-in is deactivated for this user",
+                      "errorKey": "ADDIN_DEACTIVATED",
+                      "errorReferenceCode": "d6442fd8-8329-4874-ac24-133c90469f3f",
+                      "errorReferenceId": "16665618-c0a8-453b-aed0-672debaad616",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  },
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: `REPORT_NOT_FOUND`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "REPORT_NOT_FOUND": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The report was not found",
+                      "errorKey": "REPORT_NOT_FOUND",
+                      "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
+                      "errorReferenceId": "b118b9e4-a2bb-4d3f-b910-e8e585da2f74",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with the current state: `REPORT_ALREADY_SUBMITTED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "REPORT_ALREADY_SUBMITTED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The report was already submitted",
+                      "errorKey": "REPORT_ALREADY_SUBMITTED",
+                      "errorReferenceCode": "d2f73c1c-1dfa-467d-b1c1-6e79930219df",
+                      "errorReferenceId": "cec1cb69-8880-4a22-9b08-8671507028a3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "none",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Wrong content type: `UNSUPPORTED_MEDIA_TYPE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The content type is not supported",
+                      "errorKey": "UNSUPPORTED_MEDIA_TYPE",
+                      "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
+                      "errorReferenceId": "f10f3f33-1e27-4062-81de-6d18e781221c",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{reportId}/undo": {
+      "post": {
+        "operationId": "undoReport",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Undo an automatic report",
+        "description": "Starts the undo. Ask for the result with `GET /reports/{reportId}`. Repeating the request changes nothing.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          },
+          {
+            "$ref": "#/components/parameters/ReportId"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Undo started",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportStatusResponse"
+                },
+                "example": {
+                  "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                  "status": "undoing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: `REPORT_NOT_FOUND`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "REPORT_NOT_FOUND": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The report was not found",
+                      "errorKey": "REPORT_NOT_FOUND",
+                      "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
+                      "errorReferenceId": "b118b9e4-a2bb-4d3f-b910-e8e585da2f74",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with the current state: `UNDO_EXPIRED`, `UNDO_NOT_ALLOWED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "UNDO_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The report can no longer be undone",
+                      "errorKey": "UNDO_EXPIRED",
+                      "errorReferenceCode": "41138076-7a35-4291-8c72-f3edd8064d98",
+                      "errorReferenceId": "796a8c4b-0d03-4aff-902a-324ae639394e",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  },
+                  "UNDO_NOT_ALLOWED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "This report cannot be undone",
+                      "errorKey": "UNDO_NOT_ALLOWED",
+                      "errorReferenceCode": "4512657a-5897-4448-9b86-152055bef6d2",
+                      "errorReferenceId": "044f690a-6857-4762-9bf1-0d05c0fac446",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "none",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/micro-lessons/next": {
+      "get": {
+        "operationId": "getNextMicroLesson",
+        "tags": [
+          "Micro learning"
+        ],
+        "summary": "Get the next lesson",
+        "description": "An error here must never block a report.",
+        "security": [
+          {
+            "minervaSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/AddinVersion"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookType"
+          },
+          {
+            "$ref": "#/components/parameters/OutlookVersion"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A lesson",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicroLesson"
+                },
+                "example": {
+                  "id": "e4d909c2-90d0-4b1c-a068-ffaddf22cbd0",
+                  "title": "Check links before you click",
+                  "content": "Move the mouse over a link to see where it really leads."
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No lesson available",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SESSION_EXPIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The session has expired",
+                      "errorKey": "SESSION_EXPIRED",
+                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `LINK_REQUIRED`, `USER_DISABLED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "LINK_REQUIRED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "A Minerva login is required",
+                      "errorKey": "LINK_REQUIRED",
+                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "sign_in",
+                      "retryable": false
+                    }
+                  },
+                  "USER_DISABLED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The Minerva account is disabled",
+                      "errorKey": "USER_DISABLED",
+                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": false,
+                      "userAction": "contact_it",
+                      "retryable": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: `RATE_LIMITED`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "Too many requests",
+                      "errorKey": "RATE_LIMITED",
+                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
+                      "sentryId": null,
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error: `INTERNAL_ERROR`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "An unexpected server error occurred",
+                      "errorKey": "INTERNAL_ERROR",
+                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "retry",
+                      "retryable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
+                      "errorName": "The service is currently unavailable",
+                      "errorKey": "SERVICE_UNAVAILABLE",
+                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
+                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
+                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
+                      "timestamp": "2027-01-12T09:02:10Z",
+                      "userActionable": true,
+                      "userAction": "wait",
+                      "retryable": true,
+                      "retryAfterSeconds": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "entraToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Microsoft Entra access token with the scope `Access.AsUser`."
+      },
+      "minervaSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "`sessionToken` from `POST /session`."
+      }
+    },
+    "parameters": {
+      "CorrelationId": {
+        "name": "X-Correlation-Id",
+        "in": "header",
+        "required": false,
+        "description": "ID created by the add-in for each request. The server creates one if it is missing or invalid.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61"
+      },
+      "AddinVersion": {
+        "name": "X-Addin-Version",
+        "in": "header",
+        "required": false,
+        "description": "Version of the add-in, for error analysis.",
+        "schema": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "example": "1.0.0"
+      },
+      "OutlookType": {
+        "name": "X-Outlook-Type",
+        "in": "header",
+        "required": false,
+        "description": "Type of Outlook, for error analysis.",
+        "schema": {
+          "$ref": "#/components/schemas/OutlookType"
+        },
+        "example": "web"
+      },
+      "OutlookVersion": {
+        "name": "X-Outlook-Version",
+        "in": "header",
+        "required": false,
+        "description": "Version reported by Office.js, for error analysis.",
+        "schema": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "example": "15.20.0.0"
+      },
+      "AcceptLanguage": {
+        "name": "Accept-Language",
+        "in": "header",
+        "required": false,
+        "description": "Language from the user preferences.",
+        "schema": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "example": "de"
+      },
+      "ReportId": {
+        "name": "reportId",
+        "in": "path",
+        "required": true,
+        "description": "Reporting reference of the email.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10"
+      }
+    },
+    "headers": {
+      "CorrelationId": {
+        "description": "Same value as in the request.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "WwwAuthenticate": {
+        "description": "`Bearer`. On `POST /session` it can contain a claims challenge from Microsoft.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "ReportType": {
+        "type": "string",
+        "enum": [
+          "suspicious",
+          "spam"
+        ],
+        "description": "How the user classifies the reported email."
+      },
+      "ReportStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "expired",
+          "received",
+          "processing",
+          "completed",
+          "action_failed",
+          "undoing",
+          "undone",
+          "undo_failed",
+          "duplicate"
+        ],
+        "description": "Processing status of a report."
+      },
+      "UserAction": {
+        "type": "string",
+        "enum": [
+          "none",
+          "retry",
+          "wait",
+          "sign_in",
+          "fix_input",
+          "open_message",
+          "update_outlook",
+          "contact_it"
+        ],
+        "description": "What the user can do about an error."
+      },
+      "SessionResponse": {
+        "type": "object",
+        "description": "A Minerva session.",
+        "required": [
+          "sessionId",
+          "sessionToken",
+          "state",
+          "expiresAt",
+          "user"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of the session. Safe to log and to show in errors."
+          },
+          "sessionToken": {
+            "type": "string",
+            "description": "Secret session token for the `Authorization` header. Never log it.",
+            "pattern": "^mns_[A-Za-z0-9_-]{43}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "link_required",
+              "active"
+            ],
+            "description": "`link_required`: only `/session/link` can be called."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the session, 1 hour after creation."
+          },
+          "user": {
+            "description": "The Minerva user, or `null` while `state` is `link_required`.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "description": "A Minerva user.",
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Minerva user ID."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Name shown in the add-in."
+          }
+        }
+      },
+      "LinkRequest": {
+        "type": "object",
+        "description": "Minerva credentials.",
+        "additionalProperties": false,
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Minerva username.",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "description": "Minerva password. Never log it.",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "CheckRequest": {
+        "type": "object",
+        "description": "Identifies the open message.",
+        "additionalProperties": false,
+        "required": [
+          "itemId",
+          "internetMessageId"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "Item ID from Office.js in REST format. The mailbox always comes from the session.",
+            "pattern": "^[A-Za-z0-9_=-]+$",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "internetMessageId": {
+            "type": "string",
+            "description": "`Message-ID` header from Office.js. Can be empty if the email has none.",
+            "maxLength": 2048
+          }
+        }
+      },
+      "CheckResponse": {
+        "description": "Result of the message check.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CheckOpen"
+          },
+          {
+            "$ref": "#/components/schemas/CheckAlreadyReported"
+          },
+          {
+            "$ref": "#/components/schemas/CheckDeactivated"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "result",
+          "mapping": {
+            "open": "#/components/schemas/CheckOpen",
+            "already_reported": "#/components/schemas/CheckAlreadyReported",
+            "deactivated": "#/components/schemas/CheckDeactivated"
+          }
+        }
+      },
+      "CheckOpen": {
+        "type": "object",
+        "description": "The message can be reported.",
+        "required": [
+          "result",
+          "reportId",
+          "automaticAllowed"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "const": "open"
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of the new or existing draft."
+          },
+          "automaticAllowed": {
+            "type": "boolean",
+            "description": "`false` after an undo, or if the user may already have reported this message before it was moved."
+          }
+        }
+      },
+      "CheckAlreadyReported": {
+        "type": "object",
+        "description": "The user has already reported this message.",
+        "required": [
+          "result",
+          "reportId",
+          "reportedAt"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "const": "already_reported"
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of the existing report."
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the report."
+          },
+          "undoUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the undo time. Only present while undo is possible."
+          }
+        }
+      },
+      "CheckDeactivated": {
+        "type": "object",
+        "description": "The add-in is deactivated for this user. No report was created.",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "const": "deactivated"
+          }
+        }
+      },
+      "AddinSettings": {
+        "type": "object",
+        "description": "Effective settings of the user.",
+        "required": [
+          "mode",
+          "automaticReportType",
+          "spamEnabled",
+          "reasonsEnabled",
+          "reasons",
+          "freeTextEnabled",
+          "microLearningEnabled"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "deactivated",
+              "automatic",
+              "manual"
+            ],
+            "description": "Behaviour when the add-in is opened."
+          },
+          "automaticReportType": {
+            "$ref": "#/components/schemas/ReportType"
+          },
+          "spamEnabled": {
+            "type": "boolean",
+            "description": "Offers \"spam\"."
+          },
+          "reasonsEnabled": {
+            "type": "boolean",
+            "description": "Shows the reasons."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Selectable reasons.",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "freeTextEnabled": {
+            "type": "boolean",
+            "description": "Shows the free text field."
+          },
+          "microLearningEnabled": {
+            "type": "boolean",
+            "description": "Shows a lesson while sending."
+          }
+        }
+      },
+      "Reason": {
+        "type": "object",
+        "description": "A selectable reason.",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reason ID."
+          },
+          "label": {
+            "type": "string",
+            "description": "Text in the requested language."
+          }
+        }
+      },
+      "ReportDetails": {
+        "type": "object",
+        "description": "Collected information and user feedback.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "automatic",
+          "client"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ReportType"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "`true` if sent without user input."
+          },
+          "feedback": {
+            "$ref": "#/components/schemas/Feedback"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientInfo"
+          }
+        }
+      },
+      "Feedback": {
+        "type": "object",
+        "description": "Optional user feedback.",
+        "additionalProperties": false,
+        "required": [
+          "reasonIds"
+        ],
+        "properties": {
+          "reasonIds": {
+            "type": "array",
+            "description": "IDs of the selected reasons.",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "freeText": {
+            "type": "string",
+            "description": "Free text.",
+            "maxLength": 4000
+          }
+        }
+      },
+      "ClientInfo": {
+        "type": "object",
+        "description": "The user's environment.",
+        "additionalProperties": false,
+        "required": [
+          "language",
+          "screen",
+          "platform",
+          "outlookVersion",
+          "addinVersion"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "Outlook display language.",
+            "maxLength": 64
+          },
+          "screen": {
+            "$ref": "#/components/schemas/Screen"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Platform reported by Office.js.",
+            "maxLength": 64
+          },
+          "outlookVersion": {
+            "type": "string",
+            "description": "Version reported by Office.js.",
+            "maxLength": 64
+          },
+          "addinVersion": {
+            "type": "string",
+            "description": "Version of the add-in.",
+            "maxLength": 32
+          }
+        }
+      },
+      "Screen": {
+        "type": "object",
+        "description": "Screen of the device.",
+        "additionalProperties": false,
+        "required": [
+          "width",
+          "height",
+          "pixelRatio"
+        ],
+        "properties": {
+          "width": {
+            "type": "number",
+            "description": "CSS pixels."
+          },
+          "height": {
+            "type": "number",
+            "description": "CSS pixels."
+          },
+          "pixelRatio": {
+            "type": "number",
+            "description": "Physical pixels per CSS pixel."
+          }
+        }
+      },
+      "ReportStatusResponse": {
+        "type": "object",
+        "description": "Status of a report.",
+        "required": [
+          "reportId",
+          "status"
+        ],
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Report ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "undoUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the undo time. Only present while undo is possible."
+          }
+        }
+      },
+      "MicroLesson": {
+        "type": "object",
+        "description": "A short lesson.",
+        "required": [
+          "id",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Lesson ID."
+          },
+          "title": {
+            "type": "string",
+            "description": "Heading."
+          },
+          "content": {
+            "type": "string",
+            "description": "Lesson text. Sanitize before display."
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "description": "A problem with one input field.",
+        "required": [
+          "field",
+          "problem"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Path of the field, e.g. `client.screen.width`."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Technical description. Never contains the rejected value."
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "description": "Body of every error response. The HTTP status is only in the response itself.",
+        "required": [
+          "sessionId",
+          "errorName",
+          "errorKey",
+          "errorReferenceCode",
+          "errorReferenceId",
+          "sentryId",
+          "correlationId",
+          "timestamp",
+          "userActionable",
+          "userAction",
+          "retryable"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "ID of the session, never the session token. `null` if no session exists yet."
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reporting reference of the email. Only present if the error concerns a report."
+          },
+          "errorName": {
+            "type": "string",
+            "description": "Human-readable name in English."
+          },
+          "errorKey": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z_]*$",
+            "description": "Stable key for program logic and translations. The known keys are in `x-error-catalogue`. New ones can be added within v1, so treat an unknown key like `UNEXPECTED`."
+          },
+          "errorReferenceCode": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Fixed ID of the error type, the same for every occurrence. See `x-error-catalogue`."
+          },
+          "errorReferenceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Fixed ID of the place in the code where the error was thrown."
+          },
+          "sentryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "Sentry event ID: UUID v4 without dashes. `null` if the error was not sent to Sentry."
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of this request, also when Sentry is unavailable."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the error."
+          },
+          "userActionable": {
+            "type": "boolean",
+            "description": "Whether the user can do something about it."
+          },
+          "userAction": {
+            "$ref": "#/components/schemas/UserAction"
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "Whether the same request can succeed later."
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Waiting time, same as the `Retry-After` header."
+          },
+          "fieldErrors": {
+            "type": "array",
+            "description": "Only for `VALIDATION_FAILED`.",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          }
+        }
+      },
+      "OutlookType": {
+        "type": "string",
+        "enum": [
+          "classic_windows",
+          "new_windows",
+          "web",
+          "mac",
+          "ios",
+          "android",
+          "unknown"
+        ],
+        "description": "Type of Outlook."
+      }
+    }
+  },
+  "x-error-catalogue": [
+    {
+      "errorKey": "VALIDATION_FAILED",
+      "errorReferenceCode": "9a620cd5-d7a9-4c35-94f0-13b098359f6f",
+      "errorName": "The request is invalid",
+      "source": "server",
+      "httpStatus": 400,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "AUTH_TOKEN_REJECTED",
+      "errorReferenceCode": "5d317557-eca7-41b8-bc67-8dad1ee07291",
+      "errorName": "Microsoft sign-in was not accepted",
+      "source": "server",
+      "httpStatus": 401,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "SESSION_EXPIRED",
+      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
+      "errorName": "The session has expired",
+      "source": "server",
+      "httpStatus": 401,
+      "userAction": "sign_in",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "TENANT_UNKNOWN",
+      "errorReferenceCode": "f15f3a1f-621a-4bf1-b443-cc34302db627",
+      "errorName": "This organization is not allowed",
+      "source": "server",
+      "httpStatus": 403,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "USER_DISABLED",
+      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
+      "errorName": "The Minerva account is disabled",
+      "source": "server",
+      "httpStatus": 403,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "LINK_REQUIRED",
+      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
+      "errorName": "A Minerva login is required",
+      "source": "server",
+      "httpStatus": 403,
+      "userAction": "sign_in",
+      "userActionable": true,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "LINK_CREDENTIALS_INVALID",
+      "errorReferenceCode": "fc12f8ee-216d-4bd3-a368-0e4159df6360",
+      "errorName": "Username or password is wrong",
+      "source": "server",
+      "httpStatus": 403,
+      "userAction": "fix_input",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "ADDIN_DEACTIVATED",
+      "errorReferenceCode": "d6442fd8-8329-4874-ac24-133c90469f3f",
+      "errorName": "The add-in is deactivated for this user",
+      "source": "server",
+      "httpStatus": 403,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "REPORT_NOT_FOUND",
+      "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
+      "errorName": "The report was not found",
+      "source": "server",
+      "httpStatus": 404,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "LINK_CONFLICT",
+      "errorReferenceCode": "3742ab59-49d9-4980-92ef-95e1770a7a57",
+      "errorName": "This Microsoft account is already linked",
+      "source": "server",
+      "httpStatus": 409,
+      "userAction": "sign_in",
+      "userActionable": true,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "REPORT_ALREADY_SUBMITTED",
+      "errorReferenceCode": "d2f73c1c-1dfa-467d-b1c1-6e79930219df",
+      "errorName": "The report was already submitted",
+      "source": "server",
+      "httpStatus": 409,
+      "userAction": "none",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "UNDO_EXPIRED",
+      "errorReferenceCode": "41138076-7a35-4291-8c72-f3edd8064d98",
+      "errorName": "The report can no longer be undone",
+      "source": "server",
+      "httpStatus": 409,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "UNDO_NOT_ALLOWED",
+      "errorReferenceCode": "4512657a-5897-4448-9b86-152055bef6d2",
+      "errorName": "This report cannot be undone",
+      "source": "server",
+      "httpStatus": 409,
+      "userAction": "none",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "UNSUPPORTED_MEDIA_TYPE",
+      "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
+      "errorName": "The content type is not supported",
+      "source": "server",
+      "httpStatus": 415,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "LINK_LOCKED",
+      "errorReferenceCode": "a48ecf1d-42f6-49c2-844a-e20192059126",
+      "errorName": "Too many failed login attempts",
+      "source": "server",
+      "httpStatus": 429,
+      "userAction": "wait",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "RATE_LIMITED",
+      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
+      "errorName": "Too many requests",
+      "source": "server",
+      "httpStatus": 429,
+      "userAction": "wait",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "INTERNAL_ERROR",
+      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
+      "errorName": "An unexpected server error occurred",
+      "source": "server",
+      "httpStatus": 500,
+      "userAction": "retry",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "SERVICE_UNAVAILABLE",
+      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
+      "errorName": "The service is currently unavailable",
+      "source": "server",
+      "httpStatus": 503,
+      "userAction": "wait",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "OFFICE_TIMEOUT",
+      "errorReferenceCode": "01d85e85-ba54-4ab0-a661-f9f32426bdc6",
+      "errorName": "Outlook did not respond in time",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "retry",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "OFFICE_WRONG_HOST",
+      "errorReferenceCode": "e52d98f7-a23f-4f68-8fbf-d26c98536299",
+      "errorName": "The add-in is not running in Outlook",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "open_message",
+      "userActionable": true,
+      "retryable": false,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "OFFICE_NO_MESSAGE",
+      "errorReferenceCode": "f5fb57ff-bd63-4329-a03d-795f54365574",
+      "errorName": "No email is open",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "open_message",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "CLIENT_UNSUPPORTED",
+      "errorReferenceCode": "55a390a6-0e00-4346-ac87-1c6d564e17d4",
+      "errorName": "This Outlook version is not supported",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "update_outlook",
+      "userActionable": true,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "MAILBOX_UNSUPPORTED",
+      "errorReferenceCode": "49709346-77c3-4d8d-8bc0-3293240f5788",
+      "errorName": "This mailbox type is not supported",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "open_message",
+      "userActionable": true,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "AUTH_CANCELLED",
+      "errorReferenceCode": "c226ab8e-0674-4a20-90ee-2083f16a0aab",
+      "errorName": "Microsoft sign-in was cancelled or blocked",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "sign_in",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": false
+    },
+    {
+      "errorKey": "AUTH_CONSENT_REQUIRED",
+      "errorReferenceCode": "bbee41b9-0d33-4983-9fef-bd6eeef868e8",
+      "errorName": "Administrator approval is missing",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "AUTH_FAILED",
+      "errorReferenceCode": "33a4ddbe-f435-4772-a1f0-35f771fabd85",
+      "errorName": "Microsoft sign-in failed",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "retry",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "REPORT_SEND_FAILED",
+      "errorReferenceCode": "e84a06ce-e052-40ab-aa1e-ab9331c3b4df",
+      "errorName": "The report could not be sent",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "retry",
+      "userActionable": true,
+      "retryable": true,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "UNDO_FAILED",
+      "errorReferenceCode": "3f128828-9fc5-4efa-8b69-959183c38224",
+      "errorName": "The email could not be restored",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": false,
+      "sentToSentry": true
+    },
+    {
+      "errorKey": "UNEXPECTED",
+      "errorReferenceCode": "b7ef4159-785e-4eeb-abf4-7a33087fa30e",
+      "errorName": "An unexpected error occurred",
+      "source": "addin",
+      "httpStatus": null,
+      "userAction": "contact_it",
+      "userActionable": false,
+      "retryable": true,
+      "sentToSentry": true
+    }
+  ]
+}

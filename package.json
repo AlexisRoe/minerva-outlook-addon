@@ -1,0 +1,11 @@
+{
+  "name": "minerva-outlook-addon",
+  "version": "0.1.0",
+  "description": "Outlook add-in that reports suspicious emails to Minerva",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlexisRoe/minerva-outlook-addon.git"
+  }
+}
