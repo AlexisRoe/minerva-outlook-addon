@@ -1,0 +1,25 @@
+# The maintainer owns every file and is requested as reviewer on every pull request.
+*                              @AlexisRoe
+
+# Critical paths, listed separately so a second reviewer can be added here without changing the default.
+# Some of them are created with docs/local-setup.md.
+
+# What runs in CI, what gets installed and what runs on developers' computers
+/.github/                      @AlexisRoe
+/.npmrc                        @AlexisRoe
+/package.json                  @AlexisRoe
+/package-lock.json             @AlexisRoe
+/biome.json                    @AlexisRoe
+/scripts/                      @AlexisRoe
+
+# Permissions, sign-in and the interface to the server
+/apps/addin/manifest/          @AlexisRoe
+/apps/addin/src/adapters/      @AlexisRoe
+/apps/dev-server/src/auth/     @AlexisRoe
+/docs/entra-applications.md    @AlexisRoe
+/docs/server-interface.md      @AlexisRoe
+/docs/openapi/                 @AlexisRoe
+
+# Instructions that agents act on
+/AGENTS.md                     @AlexisRoe
+/docs/local-setup.md           @AlexisRoe
