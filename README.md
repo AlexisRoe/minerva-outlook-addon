@@ -11,6 +11,7 @@ Start with the [overview](docs/index.md). All documents follow the [Open Knowled
 - [Server interface](docs/server-interface.md): endpoints and errors, with the [OpenAPI definition](docs/openapi/outlook.openapi.json)
 - [Examples](docs/examples.md): example requests, responses and tokens
 - [Microsoft applications](docs/entra-applications.md): the two Entra applications and their setup
+- [Data retention](docs/data-retention.md): how long data is kept, with the GDPR rules
 - [Local setup](docs/local-setup.md): development environment, written for an agent to implement
 - [Decisions and open points](docs/decisions.md): what is decided, assumed and still to be verified
 - [References](docs/references.md): all external documentation used

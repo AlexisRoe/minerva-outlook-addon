@@ -4,7 +4,7 @@ title: "Examples"
 description: "Example requests, responses, tokens and errors, with invented data."
 tags: [api, examples]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
   - id: R2
     resource: https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/faq-nested-app-auth-outlook-legacy-tokens
@@ -12,6 +12,12 @@ sources:
   - id: R7
     resource: https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens
     title: "Access tokens"
+  - id: R19
+    resource: https://learn.microsoft.com/en-us/graph/outlook-get-mime-message
+    title: "Get MIME content of a message"
+  - id: R19-2
+    resource: https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0
+    title: "Get message"
   - id: R24
     resource: https://learn.microsoft.com/en-us/graph/api/message-permanentdelete?view=graph-rest-1.0
     title: "message: permanentDelete"
@@ -27,6 +33,12 @@ sources:
   - id: R38
     resource: https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messages?view=graph-rest-1.0
     title: "List messages in a folder"
+  - id: R61
+    resource: https://learn.microsoft.com/en-us/graph/api/resources/exportitemresponse?view=graph-rest-1.0
+    title: "exportItemResponse"
+  - id: R66
+    resource: https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0
+    title: "user: translateExchangeIds"
   - id: P1
     resource: "Internal research PDF of the project owner, not in this repository"
     title: "Production Authentication for an Outlook Add-in: NAA → Your Backend"
@@ -40,13 +52,12 @@ All names, IDs and tokens are invented. Long values are shortened with `...`. Th
 
 ## 1. The tokens
 
-`Bearer` only describes **how** a token is sent: whoever holds it may use it. It says nothing about the format. Four different tokens are sent this way:
+`Bearer` only describes **how** a token is sent: whoever holds it may use it. It says nothing about the format. Three different tokens are sent this way:
 
 | Token | Format | Issued by | Sent from → to | Valid for |
 |---|---|---|---|---|
 | Backend token | JWT | Microsoft Entra ID | Add-in → Minerva API, only for `POST /session` | Set by Microsoft, about 60 to 90 minutes [^P1] (§1.5) |
 | Minerva session token | **Not a JWT**, random text | Minerva API | Add-in → Minerva API, all other requests | 1 hour |
-| Graph token (user) | Treated as unreadable | Microsoft Entra ID | Add-in → Microsoft Graph | Set by Microsoft |
 | Graph token (app-only) | Treated as unreadable | Microsoft Entra ID | Worker → Microsoft Graph | Set by Microsoft |
 
 Graph tokens have a proprietary format that only Microsoft Graph may interpret [^R7]. Minerva passes them on without reading them. The ID token, which MSAL also returns, never leaves the add-in [^R2].
@@ -112,7 +123,7 @@ mns_4pX2vK9sQ7bTfR1mZc8YhW3nLd6JgE0aUoVi5NtBqSk
 
 It consists of the prefix `mns_` and 32 random bytes in Base64URL. It contains **no information**. The prefix only makes leaked tokens easy to recognize, for example in logs.
 
-The server stores the SHA-256 hash and looks up the user with it on every request:
+The server stores the SHA-256 hash in a cache and finds the user with it on every request. After 1 hour, the cache removes the entry:
 
 ```json
 {
@@ -121,12 +132,11 @@ The server stores the SHA-256 hash and looks up the user with it on every reques
   "tokenHash": "03e3c81883bb3a029068742fdd0d05eea2b8d2409ce0c2d7045c0c8389e8dcab",
   "userId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "identityLinkId": "0f8fad5b-d9cb-469f-a165-70867728950e",
-  "expiresAt": "2027-01-12T10:00:00Z",
-  "revokedAt": null
+  "expiresAt": "2027-01-12T10:00:00Z"
 }
 ```
 
-Why not a JWT? A JWT stays valid until it expires, even after a logout, unless the server keeps a list of blocked tokens. The random token can be ended immediately by changing one database entry, and there is no signing key to protect.
+Why not a JWT? A JWT stays valid until it expires, even after a logout, unless the server keeps a list of blocked tokens. The random token can be ended immediately by removing one cache entry, and there is no signing key to protect.
 
 ## 2. Sign-in (step 3)
 
@@ -216,41 +226,9 @@ Type: `ApiError`
 
 ## 3. Message check and settings (steps 4 and 5)
 
-### 3.1 Message metadata from Microsoft Graph
+### 3.1 Message check
 
-```http
-GET /v1.0/me/messages/AAMkAGI2...?$select=id,internetMessageId,subject,from,toRecipients,receivedDateTime HTTP/1.1
-Host: graph.microsoft.com
-Authorization: Bearer <graph-token>
-Prefer: IdType="ImmutableId"
-```
-
-Response `200 OK`:
-
-```json
-{
-  "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
-  "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>",
-  "subject": "Your parcel could not be delivered",
-  "receivedDateTime": "2027-01-12T08:42:15Z",
-  "from": {
-    "emailAddress": {
-      "name": "Parcel Service",
-      "address": "info@parcel-service.example"
-    }
-  },
-  "toRecipients": [
-    {
-      "emailAddress": {
-        "name": "Anna Example",
-        "address": "anna@example.com"
-      }
-    }
-  ]
-}
-```
-
-### 3.2 Message check
+The add-in sends the two IDs from Office.js:
 
 ```http
 POST /api/outlook/v1/reports/check HTTP/1.1
@@ -264,7 +242,7 @@ Type: `CheckRequest`
 
 ```json
 {
-  "exchangeItemId": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
+  "itemId": "AAMkAGI2example-rest_id=",
   "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>"
 }
 ```
@@ -304,7 +282,7 @@ Type: `CheckResponse`
 }
 ```
 
-### 3.3 Settings
+### 3.2 Settings
 
 ```http
 GET /api/outlook/v1/settings HTTP/1.1
@@ -363,43 +341,7 @@ Type: `MicroLesson`
 }
 ```
 
-### 4.2 Raw email
-
-The add-in downloads the raw email from Graph:
-
-```http
-GET /v1.0/me/messages/AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example/$value HTTP/1.1
-Host: graph.microsoft.com
-Authorization: Bearer <graph-token>
-Prefer: IdType="ImmutableId"
-```
-
-It then uploads it unchanged:
-
-```http
-PUT /api/outlook/v1/reports/5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10/mime HTTP/1.1
-Host: minerva.example.com
-Authorization: Bearer mns_4pX2vK9sQ7bTfR1mZc8YhW3nLd6JgE0aUoVi5NtBqSk
-X-Correlation-Id: c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61
-Content-Type: message/rfc822
-```
-
-```text
-MIME-Version: 1.0
-Received: from mail.parcel-service.example (203.0.113.25) by ...
-From: Parcel Service <info@parcel-service.example>
-To: Anna Example <anna@example.com>
-Subject: Your parcel could not be delivered
-Message-ID: <20270112084211.7F3A@mail.parcel-service.example>
-Date: Tue, 12 Jan 2027 08:42:11 +0000
-Content-Type: text/html; charset="utf-8"
-
-<p>Please confirm your address: <a href="https://parcel-service.example/x">Confirm</a></p>
-```
-
-Response: `204 No Content`.
-
-### 4.3 Details and feedback
+### 4.2 Sending the report
 
 ```http
 PUT /api/outlook/v1/reports/5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10/details HTTP/1.1
@@ -424,22 +366,6 @@ Type: `ReportDetails`
     ],
     "freeText": "I am not expecting a parcel."
   },
-  "email": {
-    "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>",
-    "exchangeItemId": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
-    "subject": "Your parcel could not be delivered",
-    "from": {
-      "name": "Parcel Service",
-      "address": "info@parcel-service.example"
-    },
-    "to": [
-      {
-        "name": "Anna Example",
-        "address": "anna@example.com"
-      }
-    ],
-    "receivedAt": "2027-01-12T08:42:15Z"
-  },
   "client": {
     "language": "de-DE",
     "screen": {
@@ -454,9 +380,19 @@ Type: `ReportDetails`
 }
 ```
 
-For an automatic report, `automatic` is `true` and `feedback` is missing. Response: `204 No Content`.
+For an automatic report, `automatic` is `true` and `feedback` is missing. Response `200 OK`, here for an automatic report. For a manual one, `undoUntil` is missing.
 
-### 4.4 Status and undo
+Type: `ReportStatusResponse`
+
+```json
+{
+  "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+  "status": "received",
+  "undoUntil": "2027-01-12T09:12:10Z"
+}
+```
+
+### 4.3 Status and undo
 
 ```http
 POST /api/outlook/v1/reports/5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10/undo HTTP/1.1
@@ -476,7 +412,7 @@ Type: `ReportStatusResponse`
 }
 ```
 
-### 4.5 Logout
+### 4.4 Logout
 
 ```http
 DELETE /api/outlook/v1/session/link HTTP/1.1
@@ -487,11 +423,63 @@ X-Correlation-Id: c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61
 
 Response: `204 No Content`. The session token is invalid from this moment.
 
-## 5. Mail actions by the worker (step 10)
+## 5. Reading and handling by the worker (step 10)
 
 The worker uses the app-only Graph token of App 2.
 
-### 5.1 Move to Junk or Deleted Items
+### 5.1 Reading the email
+
+First the metadata [^R19-2]. The request uses the item ID from the add-in, and the response contains the immutable ID, which the worker uses from then on:
+
+```http
+GET /v1.0/users/22222222-2222-4222-8222-222222222222/messages/AAMkAGI2example-rest_id=?$select=id,internetMessageId,parentFolderId,subject,from,toRecipients,receivedDateTime HTTP/1.1
+Host: graph.microsoft.com
+Authorization: Bearer <app-only-graph-token>
+Prefer: IdType="ImmutableId"
+```
+
+Response `200 OK`:
+
+```json
+{
+  "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
+  "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>",
+  "parentFolderId": "AQMkAGInboxFolder...",
+  "subject": "Your parcel could not be delivered",
+  "receivedDateTime": "2027-01-12T08:42:15Z",
+  "from": {
+    "emailAddress": {
+      "name": "Parcel Service",
+      "address": "info@parcel-service.example"
+    }
+  },
+  "toRecipients": [
+    {
+      "emailAddress": {
+        "name": "Anna Example",
+        "address": "anna@example.com"
+      }
+    }
+  ]
+}
+```
+
+Then the raw email, with the same headers and `/$value` after the message ID [^R19]:
+
+```text
+MIME-Version: 1.0
+Received: from mail.parcel-service.example (203.0.113.25) by ...
+From: Parcel Service <info@parcel-service.example>
+To: Anna Example <anna@example.com>
+Subject: Your parcel could not be delivered
+Message-ID: <20270112084211.7F3A@mail.parcel-service.example>
+Date: Tue, 12 Jan 2027 08:42:11 +0000
+Content-Type: text/html; charset="utf-8"
+
+<p>Please confirm your address: <a href="https://parcel-service.example/x">Confirm</a></p>
+```
+
+### 5.2 Move to Junk or Deleted Items
 
 ```http
 POST /v1.0/users/22222222-2222-4222-8222-222222222222/messages/AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example/move HTTP/1.1
@@ -509,9 +497,19 @@ Content-Type: application/json
 
 Response `201 Created` with the moved message. For Deleted Items the value is `deleteditems`, and for undo it is the ID of the original folder.
 
-### 5.2 Quarantine
+The item ID that Office.js will show from now on is different. The worker gets it with `POST /v1.0/users/22222222-2222-4222-8222-222222222222/translateExchangeIds` [^R66] and saves it with the report:
 
-1. Export from the user's mailbox: `POST /v1.0/admin/exchange/mailboxes/MBX:user.../exportItems` [^R28]
+```json
+{
+  "inputIds": ["AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example"],
+  "sourceIdType": "restImmutableEntryId",
+  "targetIdType": "restId"
+}
+```
+
+### 5.3 Quarantine
+
+1. Export from the user's mailbox: `POST /v1.0/admin/exchange/mailboxes/MBX:user.../exportItems` [^R28]. The worker first has to know the item ID in the format of this API, which is different from the message ID above. Whether it accepts the message ID is still open (V1).
 
 ```json
 {
@@ -521,7 +519,7 @@ Response `201 Created` with the moved message. For Deleted Items the value is `d
 }
 ```
 
-Response `200 OK`. `data` is a format only Exchange understands, not the raw email:
+Response `200 OK`. `data` is a format only Exchange understands, not the raw email. If an item could not be exported, it has an `error` property instead [^R61], and the worker stops here:
 
 ```json
 {
@@ -535,7 +533,7 @@ Response `200 OK`. `data` is a format only Exchange understands, not the raw ema
 }
 ```
 
-2. Create an import session for the quarantine mailbox: `POST /v1.0/admin/exchange/mailboxes/MBX:quarantine.../createImportSession`, without a body [^R28]
+2. Create an import session for the quarantine mailbox: `POST /v1.0/admin/exchange/mailboxes/MBX:quarantine.../createImportSession`, without a body [^R28-2]
 
 ```json
 {
@@ -563,9 +561,9 @@ Response `200 OK`, with the ID of the copy:
 }
 ```
 
-4. Delete the original: `POST /v1.0/users/22222222-2222-4222-8222-222222222222/messages/AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example/permanentDelete`, without a body. Response: `204 No Content` [^R24].
+4. Delete the original: `POST /v1.0/users/22222222-2222-4222-8222-222222222222/messages/AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example/permanentDelete`, without a body, with the header `Prefer: IdType="ImmutableId"`. Response: `204 No Content` [^R24].
 
-### 5.3 Daily cleanup of the quarantine folder
+### 5.4 Daily cleanup of the quarantine folder
 
 Search for old copies [^R38]:
 
@@ -608,26 +606,6 @@ Type: `ApiError`
   "errorReferenceCode": "f15f3a1f-621a-4bf1-b443-cc34302db627",
   "errorReferenceId": "e3371451-bb93-4b65-ba37-c2b7e9dd7547",
   "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
-  "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-  "timestamp": "2027-01-12T09:02:10Z",
-  "userActionable": false,
-  "userAction": "contact_it",
-  "retryable": false
-}
-```
-
-`413 Content Too Large`, raw email above 50 MB.
-
-Type: `ApiError`
-
-```json
-{
-  "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-  "errorName": "The email is larger than 50 MB",
-  "errorKey": "MESSAGE_TOO_LARGE",
-  "errorReferenceCode": "1b303ae2-7b15-40e2-873a-7627d819bc6c",
-  "errorReferenceId": "7ea086d6-b5be-49db-9b2b-128d67be8d6c",
-  "sentryId": null,
   "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
   "timestamp": "2027-01-12T09:02:10Z",
   "userActionable": false,
@@ -693,7 +671,7 @@ Type: `AddinError`
 }
 ```
 
-Microsoft Graph did not deliver the raw email after three attempts:
+The connection was lost while the report was being sent, also on the third attempt:
 
 Type: `AddinError`
 
@@ -701,9 +679,9 @@ Type: `AddinError`
 {
   "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
   "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-  "errorName": "The email could not be read",
-  "errorKey": "MESSAGE_READ_FAILED",
-  "errorReferenceCode": "28f9e039-1076-44e9-88ae-fc7e3fb0bd41",
+  "errorName": "The report could not be sent",
+  "errorKey": "REPORT_SEND_FAILED",
+  "errorReferenceCode": "e84a06ce-e052-40ab-aa1e-ab9331c3b4df",
   "errorReferenceId": "660f4053-0ab8-4c2b-b3ec-cf2b6493e513",
   "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
   "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
@@ -711,7 +689,7 @@ Type: `AddinError`
   "userActionable": true,
   "userAction": "retry",
   "retryable": true,
-  "source": "microsoft",
+  "source": "addin",
   "context": {
     "outlookType": "mac",
     "outlookVersion": "16.100.0",
@@ -719,11 +697,9 @@ Type: `AddinError`
     "addinVersion": "1.0.0",
     "requirementSet": "1.14",
     "nestedAppAuth": true,
-    "step": "read_mime",
+    "step": "send_report",
     "online": true,
-    "attempts": 3,
-    "httpStatus": 503,
-    "microsoftRequestId": "0b7f2c6e-1d3a-4e59-9c84-5a2e7d1f3b60"
+    "attempts": 3
   }
 }
 ```
@@ -745,8 +721,13 @@ Type: `UserPreferences`
 
 [^R2]: [NAA FAQ and legacy Exchange tokens](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/faq-nested-app-auth-outlook-legacy-tokens)
 [^R7]: [Access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)
+[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message)
+[^R19-2]: [Get message](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0)
 [^R24]: [message: permanentDelete](https://learn.microsoft.com/en-us/graph/api/message-permanentdelete?view=graph-rest-1.0)
 [^R27]: [Import an Exchange mailbox item](https://learn.microsoft.com/en-us/graph/import-exchange-mailbox-item)
-[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0) and [createImportSession](https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0)
+[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0)
+[^R28-2]: [createImportSession](https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0)
 [^R38]: [List messages in a folder](https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messages?view=graph-rest-1.0)
+[^R61]: [exportItemResponse](https://learn.microsoft.com/en-us/graph/api/resources/exportitemresponse?view=graph-rest-1.0)
+[^R66]: [user: translateExchangeIds](https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0)
 [^P1]: "Production Authentication for an Outlook Add-in: NAA → Your Backend", PDF dated 2026-08-29, provided by the project owner, not in this repository

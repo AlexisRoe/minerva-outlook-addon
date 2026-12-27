@@ -4,17 +4,20 @@ title: "Data model"
 description: "Entities, report states and typed data objects of the add-in and its server interface."
 tags: [data, typescript]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
+  - id: R13
+    resource: https://learn.microsoft.com/en-us/javascript/api/outlook/office.messageread
+    title: "Office.MessageRead"
   - id: R15
     resource: https://learn.microsoft.com/en-us/javascript/api/office/office.context
     title: "Office.Context"
+  - id: R18
+    resource: https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/use-rest-api
+    title: "Outlook REST APIs from an add-in"
   - id: R19
     resource: https://learn.microsoft.com/en-us/graph/outlook-get-mime-message
     title: "Get MIME content of a message"
-  - id: R19-2
-    resource: https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0
-    title: "Get message"
   - id: R20
     resource: https://learn.microsoft.com/en-us/graph/outlook-immutable-id
     title: "Immutable IDs for Outlook resources"
@@ -42,7 +45,6 @@ Related: [Architecture](architecture.md) · [User flows](user-flows.md) · [Micr
 erDiagram
     USER ||--o| USER_SETTINGS : overrides
     USER ||--o{ IDENTITY_LINK : "signs in with"
-    USER |o--o{ SESSION : has
     USER ||--o{ REPORT : submits
     REPORT ||--o| REPORT_DETAILS : contains
     REPORT ||--o| MIME_OBJECT : contains
@@ -63,17 +65,6 @@ erDiagram
         string displayEmail "display only"
         datetime linkedAt
     }
-    SESSION {
-        uuid id PK
-        uuid userId FK "empty until linked"
-        uuid identityLinkId FK "empty until linked"
-        enum state "link_required, active"
-        uuid entraTenantId "tid"
-        uuid entraObjectId "oid"
-        string tokenHash UK "replaced when linking"
-        datetime expiresAt "created + 1 hour"
-        datetime revokedAt
-    }
     INSTALLATION_SETTINGS {
         int id PK "always 1"
         json addinDefaults "see AddinSettings"
@@ -92,12 +83,18 @@ erDiagram
     }
     REPORT {
         uuid id PK
-        uuid userId FK
+        uuid userId FK "empty once anonymized"
         uuid mailboxTenantId "tid from the session"
         uuid mailboxObjectId "oid from the session"
-        string exchangeItemId "immutable ID, unique with userId"
+        string itemId "from Office.js, updated after each move, unique with userId"
+        string exchangeItemId "immutable ID, set by the worker"
+        uuid duplicateOf FK "first report of the same email"
         string internetMessageId "indexed, not unique"
         enum status
+        enum type "suspicious, spam"
+        boolean automatic
+        json settingsAtCheck "mode, spamEnabled"
+        enum rawEmail "pending, stored, too_large, not_available, deleted"
         uuid correlationId
         datetime undoUntil "automatic reports only"
         datetime createdAt
@@ -106,13 +103,12 @@ erDiagram
         uuid inspectedBy "security or helpdesk"
         datetime inspectedAt
         datetime mimeDeletedAt "early deletion or expiry"
+        datetime anonymizedAt "user and IDs removed"
     }
     REPORT_DETAILS {
         uuid reportId PK
-        enum type "suspicious, spam"
-        boolean automatic
         string freeText
-        json email "subject, from, to, received"
+        json email "subject, from, to, received, read by the worker"
         json client "language, screen, platform"
     }
     MIME_OBJECT {
@@ -127,7 +123,8 @@ erDiagram
         uuid reportId FK
         enum action
         enum status "pending, done, failed"
-        string originalFolderId "for undo"
+        string step "saved before each Graph call"
+        string originalFolderId "for undo, written once"
         string quarantineItemId
         datetime quarantineDeletedAt "set by daily cleanup"
         int attempts
@@ -141,11 +138,15 @@ erDiagram
     }
 ```
 
+**Sessions are not part of the database.** They are only stored in a cache, with the hash of the token as key, and expire after 1 hour. An entry contains the session ID, the state, `tid`, `oid` and, once linked, the user and the link. An example is in [Examples](examples.md#12-minerva-session-token-not-a-jwt).
+
 Each installation serves one customer, so there is no tenant table. `INSTALLATION_SETTINGS` has exactly one row, and the allowed Microsoft tenant ID is part of the server configuration.
 
-When the raw email is deleted, its `MIME_OBJECT` row and the stored file are removed, and `mimeDeletedAt` is set. Security and helpdesk can do this early for harmless emails, see [Retention](architecture.md#51-retention). The staff interface and its API are not part of this document.
+When the raw email is deleted, its `MIME_OBJECT` row and the stored file are removed, `rawEmail` becomes `deleted`, and `mimeDeletedAt` is set. Security and helpdesk can do this early for harmless emails, see [Retention](architecture.md#51-retention). The staff interface and its API are not part of this document.
 
 The quarantine folder is stored with two sets of IDs, because the import API does not accept folder IDs from the mail API [^R27], which the cleanup uses.
+
+After the retention period, the report is anonymized: `userId`, the mailbox and email IDs, `correlationId`, `inspectedBy` and the IDs in `MAIL_ACTION` are emptied, see [Retention](architecture.md#51-retention).
 
 A report stores the mailbox (`tid` and `oid`) itself instead of pointing to `IDENTITY_LINK`. A logout deletes the link, but reports already submitted must still be processed.
 
@@ -153,10 +154,12 @@ Personal preferences (language, font size, colour mode) are not part of this dat
 
 ### Why the message ID is not the unique key
 
-"Already reported" is decided by **user + immutable Exchange item ID**, not by the `Message-ID` header alone:
+"Already reported" is decided by **user + Exchange item ID**, not by the `Message-ID` header alone:
 
 - The sender controls `Message-ID`. An attacker could reuse the ID of a reported email to make a new one appear "already reported".
 - The same email sent to several people has the same `Message-ID`, but each copy has to be handled in its own mailbox.
+
+What happens when an email is moved and gets a new item ID is described in [Finding and reading the email](architecture.md#41-finding-and-reading-the-email).
 
 `internetMessageId` is still stored, to group reports of the same email and to verify the message before acting on it.
 
@@ -165,12 +168,14 @@ Personal preferences (language, font size, colour mode) are not part of this dat
 ```mermaid
 stateDiagram-v2
     [*] --> draft: Message checked
-    draft --> received: MIME and details uploaded
-    draft --> expired: Not completed in time
+    draft --> received: Report sent
+    draft --> expired: Not finished within 24 hours
+    expired --> received: Sent later
     expired --> draft: Opened again
     received --> processing: Worker starts
     processing --> completed: Action done
     processing --> action_failed: Retries used up
+    processing --> duplicate: Same email already reported
     action_failed --> processing: Admin retries
     received --> undoing: Undo
     processing --> undoing: Undo
@@ -184,9 +189,10 @@ stateDiagram-v2
 ```
 
 - `draft`, `expired` and `undone` mean "not reported". All other states lead to the "already reported" screen.
+- `expired` entries are kept for the statistics: they show how often the add-in was opened without a report.
 - Undo is only possible for automatic reports and only until `undoUntil`.
 - An automatic report with the action `quarantine` stays in `processing` until the undo time is over and the transfer is finished.
-- For `undone`, `REPORT_DETAILS` and `MIME_OBJECT` are deleted and `internetMessageId` is cleared. The remaining entry only prevents a second automatic report.
+- For `undone`, `REPORT_DETAILS` and `MIME_OBJECT` are deleted and `internetMessageId` is cleared. The remaining entry only prevents a second automatic report. The next message check fills in `internetMessageId` again.
 
 ## 3. Data objects
 
@@ -202,9 +208,9 @@ type ReportType =
 type ReportStatus =
   /** Message was checked, but the report is not complete yet. */
   | "draft"
-  /** Draft was not completed in time. */
+  /** Not finished within 24 hours. Kept for statistics, can still be sent. */
   | "expired"
-  /** Raw email and details are uploaded. */
+  /** The report was sent. The server reads the raw email next. */
   | "received"
   /** The worker is handling the email, or waiting for the undo time to end. */
   | "processing"
@@ -214,10 +220,12 @@ type ReportStatus =
   | "action_failed"
   /** Undo was requested and is running. */
   | "undoing"
-  /** Email is restored and the uploaded data deleted. */
+  /** Email is restored and the stored data deleted. */
   | "undone"
-  /** The email could not be restored. The uploaded data is kept. */
-  | "undo_failed";
+  /** The email could not be restored. The stored data is kept. */
+  | "undo_failed"
+  /** The user had already reported this email before it was moved. No action was taken. */
+  | "duplicate";
 
 /** Response of `POST /session` and `POST /session/link`. */
 interface SessionResponse {
@@ -248,9 +256,9 @@ interface LinkRequest {
 
 /** Request of `POST /reports/check`. */
 interface CheckRequest {
-  /** Immutable Graph ID of the message. Together with the user, it identifies the report. */
-  exchangeItemId: string;
-  /** `Message-ID` header. Set by the sender, so it is not a unique key. */
+  /** Item ID from Office.js in REST format. Only letters, digits, `_`, `-` and `=`. */
+  itemId: string;
+  /** `Message-ID` header from Office.js. Set by the sender, so it is not a unique key. Can be empty. */
   internetMessageId: string;
 }
 
@@ -260,9 +268,9 @@ type CheckResponse =
   | {
       /** Identifies this case. */
       result: "open";
-      /** ID of the new or existing draft, used for both uploads. */
+      /** ID of the new or existing draft, used to send the report. */
       reportId: string;
-      /** `false` after an undo: show the report form instead of reporting automatically. */
+      /** `false` after an undo, or if the user may already have reported the message before it was moved: show the report form instead of reporting automatically. */
       automaticAllowed: boolean;
     }
   /** The user has already reported this message. */
@@ -305,7 +313,7 @@ interface AddinSettings {
   microLearningEnabled: boolean;
 }
 
-/** Response of `GET /reports/{id}`. */
+/** Response of `PUT /reports/{id}/details`, `GET /reports/{id}` and `POST /reports/{id}/undo`. */
 interface ReportStatusResponse {
   /** Report ID. */
   reportId: string;
@@ -330,7 +338,7 @@ interface UserPreferences {
   colorMode: "light" | "dark" | "system";
 }
 
-/** Request of `PUT /reports/{id}/details`: collected information and user feedback. */
+/** Request of `PUT /reports/{id}/details`: the user's input and information about the client. The server reads the email itself. */
 interface ReportDetails {
   /** Classification chosen by the user, or the default for automatic reports. */
   type: ReportType;
@@ -338,25 +346,10 @@ interface ReportDetails {
   automatic: boolean;
   /** Optional user feedback. Missing for automatic reports. */
   feedback?: {
-    /** IDs of the selected reasons. Empty if none was selected. */
+    /** IDs of the selected reasons, at most 50. Empty if none was selected. */
     reasonIds: string[];
-    /** Free text entered by the user. */
+    /** Free text entered by the user, at most 4,000 characters. */
     freeText?: string;
-  };
-  /** Metadata of the reported email, read through Microsoft Graph. */
-  email: {
-    /** `Message-ID` header. Must match the value from `POST /reports/check`. */
-    internetMessageId: string;
-    /** Immutable Graph ID. Must match the value from `POST /reports/check`. */
-    exchangeItemId: string;
-    /** Subject line. Can be empty. */
-    subject: string;
-    /** Sender as shown in the email. Can be forged. */
-    from: EmailAddress;
-    /** Recipients in the "To" field. */
-    to: EmailAddress[];
-    /** Time the mailbox received the email (ISO 8601, UTC). */
-    receivedAt: string;
   };
   /** Information about the user's environment. */
   client: {
@@ -380,14 +373,6 @@ interface ReportDetails {
   };
 }
 
-/** An email address with an optional display name. */
-interface EmailAddress {
-  /** Display name, if present. Freely chosen by the sender. */
-  name?: string;
-  /** SMTP address. */
-  address: string;
-}
-
 /** Response of `GET /micro-lessons/next`: a short lesson shown while sending. */
 interface MicroLesson {
   /** Lesson ID. */
@@ -403,7 +388,7 @@ type UserAction =
   | "none" | "retry" | "wait" | "sign_in" | "fix_input"
   | "open_message" | "update_outlook" | "contact_it";
 
-/** Errors returned by the Minerva API. */
+/** Errors returned by the Minerva API. More can be added, so treat unknown keys like `UNEXPECTED`. */
 type ServerErrorKey =
   | "VALIDATION_FAILED"
   | "AUTH_TOKEN_REJECTED"
@@ -418,7 +403,6 @@ type ServerErrorKey =
   | "REPORT_ALREADY_SUBMITTED"
   | "UNDO_EXPIRED"
   | "UNDO_NOT_ALLOWED"
-  | "MESSAGE_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "LINK_LOCKED"
   | "RATE_LIMITED"
@@ -435,9 +419,7 @@ type AddinErrorKey =
   | "AUTH_CANCELLED"
   | "AUTH_CONSENT_REQUIRED"
   | "AUTH_FAILED"
-  | "MESSAGE_NOT_FOUND"
-  | "MESSAGE_READ_FAILED"
-  | "UPLOAD_FAILED"
+  | "REPORT_SEND_FAILED"
   | "UNDO_FAILED"
   | "UNEXPECTED";
 
@@ -471,7 +453,7 @@ interface ApiError {
   retryAfterSeconds?: number;
   /** Invalid input fields. Only for `VALIDATION_FAILED`. */
   fieldErrors?: {
-    /** Path of the field, e.g. `email.receivedAt`. */
+    /** Path of the field, e.g. `client.screen.width`. */
     field: string;
     /** Technical description, never contains the rejected value. */
     problem: string;
@@ -507,7 +489,7 @@ interface ErrorContext {
   requirementSet: string | null;
   /** Whether nested app authentication is supported. `null` before Office.js is ready. */
   nestedAppAuth: boolean | null;
-  /** Step in the user flow, e.g. `office_ready`, `sign_in`, `upload_mime`. */
+  /** Step in the user flow, e.g. `office_ready`, `sign_in`, `send_report`. */
   step: string;
   /** Whether the device was online. */
   online: boolean;
@@ -515,7 +497,7 @@ interface ErrorContext {
   attempts: number;
   /** HTTP status of the failed request, if there was one. */
   httpStatus?: number;
-  /** Request ID returned by Microsoft Graph, for Microsoft support. */
+  /** Correlation ID of a failed Microsoft sign-in, for Microsoft support. */
   microsoftRequestId?: string;
 }
 ```
@@ -528,17 +510,25 @@ interface ErrorContext {
 | User language | Office.js: `Office.context.displayLanguage` [^R15], not the language chosen in the preferences |
 | Platform | Office.js: `Office.context.diagnostics.platform` [^R15] [^R44] |
 | Outlook version | Office.js: `Office.context.mailbox.diagnostics.hostVersion` [^R43] |
+| `itemId` | Office.js: `item.itemId`, converted with `convertToRestId` [^R13] [^R18] |
+| `internetMessageId` | Office.js: `item.internetMessageId` [^R13] |
+
+The add-in sends only these values and the user's input. The worker reads the rest from the mailbox:
+
+| Data | Source |
+|---|---|
 | `exchangeItemId` | Graph: `id` with `Prefer: IdType="ImmutableId"` [^R20] |
-| `internetMessageId`, `receivedAt` | Graph: `internetMessageId`, `receivedDateTime` [^R21] |
-| Subject, from, to | Graph: `subject`, `from`, `toRecipients` [^R21] |
-| Raw MIME | Graph: `/messages/{id}/$value` [^R19] |
+| Subject, sender, recipients, received date | Graph: message metadata [^R21]. Any of them can be missing in a malformed email, which does not prevent the report |
+| Raw email | Graph: `/users/{oid}/messages/{id}/$value` [^R19] |
 
 ## 4. Minerva API
 
 All endpoints, rules and errors are described in [Server interface](server-interface.md) and defined in [outlook.openapi.json](openapi/outlook.openapi.json).
 
+[^R13]: [Office.MessageRead](https://learn.microsoft.com/en-us/javascript/api/outlook/office.messageread)
 [^R15]: [Office.Context](https://learn.microsoft.com/en-us/javascript/api/office/office.context)
-[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message) and [Get message](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0)
+[^R18]: [Outlook REST APIs from an add-in](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/use-rest-api)
+[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message)
 [^R20]: [Immutable IDs for Outlook resources](https://learn.microsoft.com/en-us/graph/outlook-immutable-id)
 [^R21]: [message resource](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
 [^R27]: [Import an Exchange mailbox item](https://learn.microsoft.com/en-us/graph/import-exchange-mailbox-item)

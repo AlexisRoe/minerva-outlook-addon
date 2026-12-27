@@ -5,10 +5,10 @@ description: "What the Minerva backend provides for the add-in: endpoints, sessi
 resource: openapi/outlook.openapi.json
 tags: [api, errors, sentry]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
   - id: R39
-    resource: https://develop.sentry.dev/sdk/data-model/event-payloads/
+    resource: https://develop.sentry.dev/sdk/foundations/envelopes/event-payloads/
     title: "Sentry: event payloads"
   - id: R40
     resource: https://docs.sentry.io/platforms/javascript/guides/react/apis/
@@ -34,6 +34,9 @@ sources:
   - id: R44
     resource: https://learn.microsoft.com/en-us/javascript/api/office/office.platformtype
     title: "Office.PlatformType"
+  - id: R65
+    resource: https://www.rfc-editor.org/rfc/rfc9110.html
+    title: "RFC 9110: HTTP Semantics"
 ---
 
 # Server interface
@@ -94,10 +97,9 @@ stateDiagram-v2
 | `DELETE /session/link` | – | `204` | Logout |
 | `POST /reports/check` | `CheckRequest` | `200` `CheckResponse` with `reportId` | 4a |
 | `GET /settings` | – | `200` `AddinSettings` | 4b |
-| `GET /micro-lessons/next` | – | `200` `MicroLesson` or `204` | 6 |
-| `PUT /reports/{reportId}/mime` | Raw email, `message/rfc822` | `204` | 8.1 |
-| `PUT /reports/{reportId}/details` | `ReportDetails` | `204` | 8.2 |
-| `GET /reports/{reportId}` | – | `200` `ReportStatusResponse` | 9 |
+| `GET /micro-lessons/next` | – | `200` `MicroLesson` or `204` | 8 |
+| `PUT /reports/{reportId}/details` | `ReportDetails` | `200` `ReportStatusResponse` | 8 |
+| `GET /reports/{reportId}` | – | `200` `ReportStatusResponse` | Undo |
 | `POST /reports/{reportId}/undo` | – | `202` `ReportStatusResponse` | Undo |
 
 The objects are described in the [data model](data-model.md#3-data-objects), complete requests and responses in the [examples](examples.md).
@@ -105,10 +107,11 @@ The objects are described in the [data model](data-model.md#3-data-objects), com
 Rules:
 
 - **Other users' reports** return `404`, not `403`, so nobody can find out which reports exist.
-- **Message check:** it creates the `reportId`. For a deactivated user, no report is created.
-- **Uploads** can arrive in any order. They are accepted in the status `draft`, and in `undone` for a manual report. In any other status, repeating an identical `PUT` returns `204` and changes nothing. Different content returns `409`.
-- **Details:** `internetMessageId` and `exchangeItemId` must match the values from the message check.
-- **Raw email:** at most 50 MB (52,428,800 bytes). The size is counted while receiving, not taken from `Content-Length`.
+- **Message check:** it searches only the Minerva database, see [Finding and reading the email](architecture.md#41-finding-and-reading-the-email), and creates the `reportId`. For a deactivated user, no report is created.
+- **Sending the report** is accepted in the status `draft` or `expired`, and in `undone` for a manual report. In any other status, repeating an identical `PUT` returns `200` and changes nothing. Different content returns `409`.
+- **One transaction:** the details, the status `received` and the job for the worker are saved together. Two requests at the same time create only one job.
+- **`automatic` and `type`** must fit the settings that applied at the message check, otherwise the answer is `400`. Unknown or inactive reasons are ignored and logged, so an outdated form does not block a report.
+- **The email itself is never sent.** The server reads the raw email, at most 50 MB (52,428,800 bytes), from the mailbox.
 - **Undo:** the server sets `undoUntil` when an automatic report is received. Repeating the request changes nothing.
 - **Logout** removes only the link of the current session and ends all sessions of that link.
 - **Micro learning:** an error never blocks a report.
@@ -166,7 +169,7 @@ The two reference IDs say **what** happened and **where**, but not **which occur
 - Expected situations, such as a wrong password, are only logged and not sent to Sentry. Otherwise real problems get lost.
 - Gateways and proxies can return errors without this JSON body, for example `502`. The add-in then uses `SERVICE_UNAVAILABLE`.
 
-The standard format for HTTP errors would be Problem Details (`application/problem+json`) [^R42]. It is not used, because it has no equivalent for most of the requested fields.
+The standard format for HTTP errors would be Problem Details (`application/problem+json`) [^R42]. It could carry the requested fields as additional members. This design uses the field names requested by the project owner directly instead.
 
 ## 5. Errors in the add-in
 
@@ -181,10 +184,10 @@ The add-in uses the same fields and adds the user's environment. This object goe
 | `context.addinVersion` | Version | Build |
 | `context.requirementSet` | Highest supported Mailbox version | Office.js |
 | `context.nestedAppAuth` | Whether NAA is supported | Office.js |
-| `context.step` | Step in the user flow, for example `upload_mime` | Flow controller |
+| `context.step` | Step in the user flow, for example `send_report` | Flow controller |
 | `context.online` | Whether the device is online | Browser |
 | `context.attempts` | Number of attempts | Add-in |
-| `context.httpStatus`, `context.microsoftRequestId` | Response of the failed request | Server or Graph |
+| `context.httpStatus`, `context.microsoftRequestId` | Response of the failed request | Server or Microsoft |
 | `userActionable`, `userAction` | What the user can do | Catalogue |
 
 **Outlook type:** `hostName` returns `Outlook` for both classic Windows and Mac [^R43]. The add-in therefore combines it with the platform (`PC` or `Mac`) [^R44].
@@ -195,12 +198,14 @@ The add-in uses the same fields and adds the user's environment. This object goe
 
 | Sentry | Fields | Why |
 |---|---|---|
-| Tags, searchable [^R40] | `errorKey`, `errorReferenceCode`, `errorReferenceId`, `source`, `outlookType`, `step`, `userActionable`, `sessionId`, `correlationId` | Filtering and grouping |
-| Context, only visible in the event [^R40] | All other fields of `context`, `reportId` | Details for analysis |
+| Tags, searchable [^R40-2] | `errorKey`, `errorReferenceCode`, `errorReferenceId`, `source`, `outlookType`, `step`, `userActionable`, `sessionId`, `correlationId` | Searching and filtering |
+| Context, only visible in the event [^R40-3] | All other fields of `context`, `reportId` | Details for analysis |
 | User | Minerva user ID only | No name, no email address |
 
 - **No duplicates:** if the server returned a `sentryId`, the add-in shows it and does not send its own event. The server event already contains the Outlook type and version from the request headers.
-- **Scrubbing:** a `beforeSend` hook removes everything that is not on this list [^R40]. Subject, addresses, free text, email content, tokens and passwords are never sent.
+- **Scrubbing:** a `beforeSend` hook removes everything that is not on this list [^R40-4]. It only covers errors and messages, so tracing, logs and metrics stay switched off. Subject, addresses, free text, email content, tokens and passwords are never sent.
+- **All three components:** these rules also apply to the API and the worker. Sentry can record outgoing requests automatically. This is switched off in the worker, because the `importUrl` of the quarantine grants access.
+- **No flooding:** rejected Microsoft tokens (`AUTH_TOKEN_REJECTED`, `TENANT_UNKNOWN`) need no sign-in to trigger. They are counted and sent as a summary at most once per minute, with `sentryId: null` in the response if no event was sent.
 - **Error screen:** shows the translated message, what the user can do, and one reference: `sentryId`, or `correlationId` if there is none.
 
 ## 6. Error catalogue
@@ -224,7 +229,6 @@ The same list is in the OpenAPI file as `x-error-catalogue`, so that server and 
 | `REPORT_ALREADY_SUBMITTED` | 409 | The report was already submitted | `none` | No | No | `d2f73c1c-1dfa-467d-b1c1-6e79930219df` |
 | `UNDO_EXPIRED` | 409 | The report can no longer be undone | `contact_it` | No | No | `41138076-7a35-4291-8c72-f3edd8064d98` |
 | `UNDO_NOT_ALLOWED` | 409 | This report cannot be undone | `none` | No | No | `4512657a-5897-4448-9b86-152055bef6d2` |
-| `MESSAGE_TOO_LARGE` | 413 | The email is larger than 50 MB | `contact_it` | No | No | `1b303ae2-7b15-40e2-873a-7627d819bc6c` |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The content type is not supported | `contact_it` | No | Yes | `d34d81bb-4d68-41a8-a039-efeca0c21f7b` |
 | `LINK_LOCKED` | 429 | Too many failed login attempts | `wait` | Yes | No | `a48ecf1d-42f6-49c2-844a-e20192059126` |
 | `RATE_LIMITED` | 429 | Too many requests | `wait` | Yes | No | `cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc` |
@@ -243,9 +247,7 @@ The same list is in the OpenAPI file as `x-error-catalogue`, so that server and 
 | `AUTH_CANCELLED` | – | Microsoft sign-in was cancelled or blocked | `sign_in` | Yes | No | `c226ab8e-0674-4a20-90ee-2083f16a0aab` |
 | `AUTH_CONSENT_REQUIRED` | – | Administrator approval is missing | `contact_it` | No | Yes | `bbee41b9-0d33-4983-9fef-bd6eeef868e8` |
 | `AUTH_FAILED` | – | Microsoft sign-in failed | `retry` | Yes | Yes | `33a4ddbe-f435-4772-a1f0-35f771fabd85` |
-| `MESSAGE_NOT_FOUND` | – | The email was moved or deleted | `open_message` | Yes | No | `095e8d01-1f1f-4a1c-9eef-68c6a4d56abf` |
-| `MESSAGE_READ_FAILED` | – | The email could not be read | `retry` | Yes | Yes | `28f9e039-1076-44e9-88ae-fc7e3fb0bd41` |
-| `UPLOAD_FAILED` | – | The report could not be sent | `retry` | Yes | Yes | `e84a06ce-e052-40ab-aa1e-ab9331c3b4df` |
+| `REPORT_SEND_FAILED` | – | The report could not be sent | `retry` | Yes | Yes | `e84a06ce-e052-40ab-aa1e-ab9331c3b4df` |
 | `UNDO_FAILED` | – | The email could not be restored | `contact_it` | No | Yes | `3f128828-9fc5-4efa-8b69-959183c38224` |
 | `UNEXPECTED` | – | An unexpected error occurred | `contact_it` | Yes | Yes | `b7ef4159-785e-4eeb-abf4-7a33087fa30e` |
 
@@ -253,19 +255,24 @@ The same list is in the OpenAPI file as `x-error-catalogue`, so that server and 
 
 | Topic | Requirement |
 |---|---|
-| Rate limits | Per session, per IP address and stricter for login attempts. `429` with `Retry-After` |
+| Rate limits | Per Microsoft account, not per session, because new sessions are easy to create. Also per IP address, and stricter for login attempts. Every report makes the worker read an email, so the number of reports per hour is limited too. `429` with `Retry-After` |
 | CORS | Only the add-in's own origin. Allow the headers from section 1, and expose `X-Correlation-Id`, `Retry-After` and `WWW-Authenticate` |
 | Caching | `Cache-Control: no-store` on all responses, because they contain personal data or tokens |
 | Validation | Every request is checked against the OpenAPI schema. Unknown fields are rejected |
-| Proxy limits | Request size at least 50 MB and a sufficiently long timeout for `/mime` only, small limits everywhere else |
+| Request size | At most 64 KB on all routes. Emails are never uploaded |
+| `401` responses | Always with a `WWW-Authenticate` header, as HTTP requires [^R65] |
 | Logging | Correlation ID, session ID, status and duration. Never the `Authorization` header or request bodies |
-| Changes | New optional response fields and new error types are allowed within `v1`. Everything else needs `v2`. The add-in ignores unknown fields |
+| Changes | New optional response fields and new error types are allowed within `v1`. Everything else needs `v2`. The add-in ignores unknown fields and treats an unknown `errorKey` like `UNEXPECTED` |
 | Monitoring | Health checks are part of the general backend and not of this interface |
 | Contract test | An automated test compares the running server with the OpenAPI file |
 
-[^R39]: [Sentry: event payloads](https://develop.sentry.dev/sdk/data-model/event-payloads/)
-[^R40]: Sentry for React: [APIs](https://docs.sentry.io/platforms/javascript/guides/react/apis/), [tags](https://docs.sentry.io/platforms/javascript/guides/react/enriching-events/tags/), [context](https://docs.sentry.io/platforms/javascript/guides/react/enriching-events/context/), [sensitive data](https://docs.sentry.io/platforms/javascript/guides/react/data-management/sensitive-data/)
+[^R39]: [Sentry: event payloads](https://develop.sentry.dev/sdk/foundations/envelopes/event-payloads/)
+[^R40]: [Sentry for React: APIs](https://docs.sentry.io/platforms/javascript/guides/react/apis/)
+[^R40-2]: [Sentry for React: tags](https://docs.sentry.io/platforms/javascript/guides/react/enriching-events/tags/)
+[^R40-3]: [Sentry for React: context](https://docs.sentry.io/platforms/javascript/guides/react/enriching-events/context/)
+[^R40-4]: [Sentry for React: sensitive data](https://docs.sentry.io/platforms/javascript/guides/react/data-management/sensitive-data/)
 [^R41]: [OpenAPI Specification 3.1.1](https://spec.openapis.org/oas/v3.1.1.html)
 [^R42]: [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457.html)
 [^R43]: [Office.Diagnostics (Outlook)](https://learn.microsoft.com/en-us/javascript/api/outlook/office.diagnostics)
 [^R44]: [Office.PlatformType](https://learn.microsoft.com/en-us/javascript/api/office/office.platformtype)
+[^R65]: [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)

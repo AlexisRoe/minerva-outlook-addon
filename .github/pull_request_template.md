@@ -40,7 +40,7 @@ Write "before" or "after the merge" for each. "None" if merging is all.
 One row per requirement. Proof is something a reviewer can check: a test name, command output,
 a screenshot, a link to a CI run. "Tested locally" or "looks good" is not proof.
 Mark anything you could not check as "Not verified" and say why.
-Interface changes: name the Outlook clients you tested, and add screenshots, also in Arabic and dark mode.
+Interface changes: name the Outlook clients you tested, and add screenshots, also in dark mode.
 -->
 
 | Requirement | Proof | Result |

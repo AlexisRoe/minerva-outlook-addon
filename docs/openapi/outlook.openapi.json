@@ -389,8 +389,8 @@
                       "retryable": false,
                       "fieldErrors": [
                         {
-                          "field": "email.receivedAt",
-                          "problem": "must be a date-time"
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
                         }
                       ]
                     }
@@ -404,6 +404,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -688,6 +691,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -938,6 +944,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -1154,7 +1163,7 @@
                 "$ref": "#/components/schemas/CheckRequest"
               },
               "example": {
-                "exchangeItemId": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
+                "itemId": "AAMkAGI2example-rest_id=",
                 "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>"
               }
             }
@@ -1226,8 +1235,8 @@
                       "retryable": false,
                       "fieldErrors": [
                         {
-                          "field": "email.receivedAt",
-                          "problem": "must be a date-time"
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
                         }
                       ]
                     }
@@ -1241,6 +1250,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -1461,7 +1473,7 @@
           "Reports"
         ],
         "summary": "Get the status of a report",
-        "description": "Used after sending and during an undo.",
+        "description": "Used during an undo.",
         "security": [
           {
             "minervaSession": []
@@ -1510,6 +1522,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -1588,7 +1603,7 @@
             }
           },
           "404": {
-            "description": "Not found, or another user's report: `REPORT_NOT_FOUND`",
+            "description": "Not found: `REPORT_NOT_FOUND`",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
@@ -1608,391 +1623,6 @@
                       "errorKey": "REPORT_NOT_FOUND",
                       "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
                       "errorReferenceId": "b118b9e4-a2bb-4d3f-b910-e8e585da2f74",
-                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "contact_it",
-                      "retryable": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: `RATE_LIMITED`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "RATE_LIMITED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "Too many requests",
-                      "errorKey": "RATE_LIMITED",
-                      "errorReferenceCode": "cdf5c7bb-a951-4aa5-a83b-e9896a19e8cc",
-                      "errorReferenceId": "a1aa172f-49dc-47e8-9681-c7b9ac0f19d3",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": true,
-                      "userAction": "wait",
-                      "retryable": true,
-                      "retryAfterSeconds": 10
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error: `INTERNAL_ERROR`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "INTERNAL_ERROR": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "An unexpected server error occurred",
-                      "errorKey": "INTERNAL_ERROR",
-                      "errorReferenceCode": "ad96f65d-2e5d-4cc9-ad23-fb154d0cbc50",
-                      "errorReferenceId": "0f81d76f-7585-4b97-bf8a-57af5cfcade6",
-                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": true,
-                      "userAction": "retry",
-                      "retryable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable: `SERVICE_UNAVAILABLE`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "SERVICE_UNAVAILABLE": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The service is currently unavailable",
-                      "errorKey": "SERVICE_UNAVAILABLE",
-                      "errorReferenceCode": "f7aa7ee1-2b9c-452f-87ad-e37531373fec",
-                      "errorReferenceId": "0c01c8e7-242f-4119-aefc-93170efb7065",
-                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": true,
-                      "userAction": "wait",
-                      "retryable": true,
-                      "retryAfterSeconds": 30
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/reports/{reportId}/mime": {
-      "put": {
-        "operationId": "uploadMime",
-        "tags": [
-          "Reports"
-        ],
-        "summary": "Upload the raw email",
-        "description": "Unchanged raw email, at most 52,428,800 bytes, counted while receiving. Repeating an identical upload changes nothing.",
-        "security": [
-          {
-            "minervaSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/CorrelationId"
-          },
-          {
-            "$ref": "#/components/parameters/AddinVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OutlookType"
-          },
-          {
-            "$ref": "#/components/parameters/OutlookVersion"
-          },
-          {
-            "$ref": "#/components/parameters/ReportId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "message/rfc822": {}
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Stored",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in. Create a new session: `SESSION_EXPIRED`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "SESSION_EXPIRED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The session has expired",
-                      "errorKey": "SESSION_EXPIRED",
-                      "errorReferenceCode": "e6cec808-a3bf-4d54-928f-b22dfef06385",
-                      "errorReferenceId": "2a371e0d-da0b-4f56-ab3f-35c9fe4acec2",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": true,
-                      "userAction": "sign_in",
-                      "retryable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed: `ADDIN_DEACTIVATED`, `LINK_REQUIRED`, `USER_DISABLED`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "ADDIN_DEACTIVATED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The add-in is deactivated for this user",
-                      "errorKey": "ADDIN_DEACTIVATED",
-                      "errorReferenceCode": "d6442fd8-8329-4874-ac24-133c90469f3f",
-                      "errorReferenceId": "16665618-c0a8-453b-aed0-672debaad616",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "contact_it",
-                      "retryable": false
-                    }
-                  },
-                  "LINK_REQUIRED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "A Minerva login is required",
-                      "errorKey": "LINK_REQUIRED",
-                      "errorReferenceCode": "7937c1c0-29cb-4a7e-a860-3ef93cc5c977",
-                      "errorReferenceId": "fe79c235-d6fe-426d-ba52-81f3a1759e04",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": true,
-                      "userAction": "sign_in",
-                      "retryable": false
-                    }
-                  },
-                  "USER_DISABLED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The Minerva account is disabled",
-                      "errorKey": "USER_DISABLED",
-                      "errorReferenceCode": "78454cf7-e4f5-426a-bd21-0b70906ca23e",
-                      "errorReferenceId": "4edbbcd1-66d0-4215-97d8-aa67bbeefefe",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "contact_it",
-                      "retryable": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or another user's report: `REPORT_NOT_FOUND`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "REPORT_NOT_FOUND": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The report was not found",
-                      "errorKey": "REPORT_NOT_FOUND",
-                      "errorReferenceCode": "31d0251a-1c3a-4be3-a52d-5ed908cb7a2a",
-                      "errorReferenceId": "b118b9e4-a2bb-4d3f-b910-e8e585da2f74",
-                      "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "contact_it",
-                      "retryable": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict with the current state: `REPORT_ALREADY_SUBMITTED`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "REPORT_ALREADY_SUBMITTED": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The report was already submitted",
-                      "errorKey": "REPORT_ALREADY_SUBMITTED",
-                      "errorReferenceCode": "d2f73c1c-1dfa-467d-b1c1-6e79930219df",
-                      "errorReferenceId": "cec1cb69-8880-4a22-9b08-8671507028a3",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "none",
-                      "retryable": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Raw email is too large: `MESSAGE_TOO_LARGE`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "MESSAGE_TOO_LARGE": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The email is larger than 50 MB",
-                      "errorKey": "MESSAGE_TOO_LARGE",
-                      "errorReferenceCode": "1b303ae2-7b15-40e2-873a-7627d819bc6c",
-                      "errorReferenceId": "7ea086d6-b5be-49db-9b2b-128d67be8d6c",
-                      "sentryId": null,
-                      "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
-                      "timestamp": "2027-01-12T09:02:10Z",
-                      "userActionable": false,
-                      "userAction": "contact_it",
-                      "retryable": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Wrong content type: `UNSUPPORTED_MEDIA_TYPE`",
-            "headers": {
-              "X-Correlation-Id": {
-                "$ref": "#/components/headers/CorrelationId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "UNSUPPORTED_MEDIA_TYPE": {
-                    "value": {
-                      "sessionId": "3f2b8c1e-9d47-4a60-b5e2-7c1a0d9f6e34",
-                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
-                      "errorName": "The content type is not supported",
-                      "errorKey": "UNSUPPORTED_MEDIA_TYPE",
-                      "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
-                      "errorReferenceId": "f10f3f33-1e27-4062-81de-6d18e781221c",
                       "sentryId": "fc6d8c0c43fc4630ad850ee518f1b9d0",
                       "correlationId": "c7e2b9f4-6a1d-4c58-8b3e-2f9d0a7c4e61",
                       "timestamp": "2027-01-12T09:02:10Z",
@@ -2117,12 +1747,12 @@
     },
     "/reports/{reportId}/details": {
       "put": {
-        "operationId": "uploadDetails",
+        "operationId": "submitReport",
         "tags": [
           "Reports"
         ],
-        "summary": "Upload details and feedback",
-        "description": "The report counts as received when raw email and details are both present, in any order. Repeating an identical upload changes nothing.",
+        "summary": "Submit the report",
+        "description": "Completes the report. The server then reads the raw email itself. Repeating an identical request changes nothing.",
         "security": [
           {
             "minervaSession": []
@@ -2162,22 +1792,6 @@
                   ],
                   "freeText": "I am not expecting a parcel."
                 },
-                "email": {
-                  "internetMessageId": "<20270112084211.7F3A@mail.parcel-service.example>",
-                  "exchangeItemId": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_example",
-                  "subject": "Your parcel could not be delivered",
-                  "from": {
-                    "name": "Parcel Service",
-                    "address": "info@parcel-service.example"
-                  },
-                  "to": [
-                    {
-                      "name": "Anna Example",
-                      "address": "anna@example.com"
-                    }
-                  ],
-                  "receivedAt": "2027-01-12T08:42:15Z"
-                },
                 "client": {
                   "language": "de-DE",
                   "screen": {
@@ -2194,11 +1808,33 @@
           }
         },
         "responses": {
-          "204": {
-            "description": "Stored",
+          "200": {
+            "description": "Report received",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportStatusResponse"
+                },
+                "examples": {
+                  "manual": {
+                    "value": {
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "status": "received"
+                    }
+                  },
+                  "automatic": {
+                    "value": {
+                      "reportId": "5d0c7a52-3c1e-4f0b-9a55-0e6c1f7d2b10",
+                      "status": "received",
+                      "undoUntil": "2027-01-12T09:12:10Z"
+                    }
+                  }
+                }
               }
             }
           },
@@ -2231,8 +1867,8 @@
                       "retryable": false,
                       "fieldErrors": [
                         {
-                          "field": "email.receivedAt",
-                          "problem": "must be a date-time"
+                          "field": "client.screen.width",
+                          "problem": "must be a number"
                         }
                       ]
                     }
@@ -2246,6 +1882,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -2340,7 +1979,7 @@
             }
           },
           "404": {
-            "description": "Not found, or another user's report: `REPORT_NOT_FOUND`",
+            "description": "Not found: `REPORT_NOT_FOUND`",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
@@ -2603,6 +2242,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -2681,7 +2323,7 @@
             }
           },
           "404": {
-            "description": "Not found, or another user's report: `REPORT_NOT_FOUND`",
+            "description": "Not found: `REPORT_NOT_FOUND`",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
@@ -2936,6 +2578,9 @@
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WwwAuthenticate"
               }
             },
             "content": {
@@ -3215,7 +2860,7 @@
         }
       },
       "WwwAuthenticate": {
-        "description": "Can contain a claims challenge from Microsoft.",
+        "description": "`Bearer`. On `POST /session` it can contain a claims challenge from Microsoft.",
         "schema": {
           "type": "string"
         }
@@ -3241,7 +2886,8 @@
           "action_failed",
           "undoing",
           "undone",
-          "undo_failed"
+          "undo_failed",
+          "duplicate"
         ],
         "description": "Processing status of a report."
       },
@@ -3262,7 +2908,6 @@
       "SessionResponse": {
         "type": "object",
         "description": "A Minerva session.",
-        "additionalProperties": false,
         "required": [
           "sessionId",
           "sessionToken",
@@ -3310,7 +2955,6 @@
       "User": {
         "type": "object",
         "description": "A Minerva user.",
-        "additionalProperties": false,
         "required": [
           "id",
           "displayName"
@@ -3356,19 +3000,20 @@
         "description": "Identifies the open message.",
         "additionalProperties": false,
         "required": [
-          "exchangeItemId",
+          "itemId",
           "internetMessageId"
         ],
         "properties": {
-          "exchangeItemId": {
+          "itemId": {
             "type": "string",
-            "description": "Immutable Graph ID of the message.",
+            "description": "Item ID from Office.js in REST format. The mailbox always comes from the session.",
+            "pattern": "^[A-Za-z0-9_=-]+$",
             "minLength": 1,
             "maxLength": 1024
           },
           "internetMessageId": {
             "type": "string",
-            "description": "`Message-ID` header of the message.",
+            "description": "`Message-ID` header from Office.js. Can be empty if the email has none.",
             "maxLength": 2048
           }
         }
@@ -3398,7 +3043,6 @@
       "CheckOpen": {
         "type": "object",
         "description": "The message can be reported.",
-        "additionalProperties": false,
         "required": [
           "result",
           "reportId",
@@ -3416,14 +3060,13 @@
           },
           "automaticAllowed": {
             "type": "boolean",
-            "description": "`false` after an undo."
+            "description": "`false` after an undo, or if the user may already have reported this message before it was moved."
           }
         }
       },
       "CheckAlreadyReported": {
         "type": "object",
         "description": "The user has already reported this message.",
-        "additionalProperties": false,
         "required": [
           "result",
           "reportId",
@@ -3454,7 +3097,6 @@
       "CheckDeactivated": {
         "type": "object",
         "description": "The add-in is deactivated for this user. No report was created.",
-        "additionalProperties": false,
         "required": [
           "result"
         ],
@@ -3468,7 +3110,6 @@
       "AddinSettings": {
         "type": "object",
         "description": "Effective settings of the user.",
-        "additionalProperties": false,
         "required": [
           "mode",
           "automaticReportType",
@@ -3519,7 +3160,6 @@
       "Reason": {
         "type": "object",
         "description": "A selectable reason.",
-        "additionalProperties": false,
         "required": [
           "id",
           "label"
@@ -3543,7 +3183,6 @@
         "required": [
           "type",
           "automatic",
-          "email",
           "client"
         ],
         "properties": {
@@ -3556,9 +3195,6 @@
           },
           "feedback": {
             "$ref": "#/components/schemas/Feedback"
-          },
-          "email": {
-            "$ref": "#/components/schemas/EmailMetadata"
           },
           "client": {
             "$ref": "#/components/schemas/ClientInfo"
@@ -3589,68 +3225,6 @@
           }
         }
       },
-      "EmailMetadata": {
-        "type": "object",
-        "description": "Metadata of the reported email.",
-        "additionalProperties": false,
-        "required": [
-          "internetMessageId",
-          "exchangeItemId",
-          "subject",
-          "from",
-          "to",
-          "receivedAt"
-        ],
-        "properties": {
-          "internetMessageId": {
-            "type": "string",
-            "description": "Must match the message check.",
-            "maxLength": 2048
-          },
-          "exchangeItemId": {
-            "type": "string",
-            "description": "Must match the message check.",
-            "maxLength": 1024
-          },
-          "subject": {
-            "type": "string",
-            "description": "Subject line, can be empty."
-          },
-          "from": {
-            "$ref": "#/components/schemas/EmailAddress"
-          },
-          "to": {
-            "type": "array",
-            "description": "Recipients in the \"To\" field.",
-            "items": {
-              "$ref": "#/components/schemas/EmailAddress"
-            }
-          },
-          "receivedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Time the mailbox received the email."
-          }
-        }
-      },
-      "EmailAddress": {
-        "type": "object",
-        "description": "An email address.",
-        "additionalProperties": false,
-        "required": [
-          "address"
-        ],
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Display name."
-          },
-          "address": {
-            "type": "string",
-            "description": "SMTP address. Not validated, because malicious emails can contain invalid addresses."
-          }
-        }
-      },
       "ClientInfo": {
         "type": "object",
         "description": "The user's environment.",
@@ -3665,22 +3239,26 @@
         "properties": {
           "language": {
             "type": "string",
-            "description": "Outlook display language."
+            "description": "Outlook display language.",
+            "maxLength": 64
           },
           "screen": {
             "$ref": "#/components/schemas/Screen"
           },
           "platform": {
             "type": "string",
-            "description": "Platform reported by Office.js."
+            "description": "Platform reported by Office.js.",
+            "maxLength": 64
           },
           "outlookVersion": {
             "type": "string",
-            "description": "Version reported by Office.js."
+            "description": "Version reported by Office.js.",
+            "maxLength": 64
           },
           "addinVersion": {
             "type": "string",
-            "description": "Version of the add-in."
+            "description": "Version of the add-in.",
+            "maxLength": 32
           }
         }
       },
@@ -3711,7 +3289,6 @@
       "ReportStatusResponse": {
         "type": "object",
         "description": "Status of a report.",
-        "additionalProperties": false,
         "required": [
           "reportId",
           "status"
@@ -3735,7 +3312,6 @@
       "MicroLesson": {
         "type": "object",
         "description": "A short lesson.",
-        "additionalProperties": false,
         "required": [
           "id",
           "title",
@@ -3760,7 +3336,6 @@
       "FieldError": {
         "type": "object",
         "description": "A problem with one input field.",
-        "additionalProperties": false,
         "required": [
           "field",
           "problem"
@@ -3768,7 +3343,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "description": "Path of the field, e.g. `email.receivedAt`."
+            "description": "Path of the field, e.g. `client.screen.width`."
           },
           "problem": {
             "type": "string",
@@ -3779,7 +3354,6 @@
       "ApiError": {
         "type": "object",
         "description": "Body of every error response. The HTTP status is only in the response itself.",
-        "additionalProperties": false,
         "required": [
           "sessionId",
           "errorName",
@@ -3813,28 +3387,8 @@
           },
           "errorKey": {
             "type": "string",
-            "enum": [
-              "VALIDATION_FAILED",
-              "AUTH_TOKEN_REJECTED",
-              "SESSION_EXPIRED",
-              "TENANT_UNKNOWN",
-              "USER_DISABLED",
-              "LINK_REQUIRED",
-              "LINK_CREDENTIALS_INVALID",
-              "ADDIN_DEACTIVATED",
-              "REPORT_NOT_FOUND",
-              "LINK_CONFLICT",
-              "REPORT_ALREADY_SUBMITTED",
-              "UNDO_EXPIRED",
-              "UNDO_NOT_ALLOWED",
-              "MESSAGE_TOO_LARGE",
-              "UNSUPPORTED_MEDIA_TYPE",
-              "LINK_LOCKED",
-              "RATE_LIMITED",
-              "INTERNAL_ERROR",
-              "SERVICE_UNAVAILABLE"
-            ],
-            "description": "Stable key for program logic and translations."
+            "pattern": "^[A-Z][A-Z_]*$",
+            "description": "Stable key for program logic and translations. The known keys are in `x-error-catalogue`. New ones can be added within v1, so treat an unknown key like `UNEXPECTED`."
           },
           "errorReferenceCode": {
             "type": "string",
@@ -4049,17 +3603,6 @@
       "sentToSentry": false
     },
     {
-      "errorKey": "MESSAGE_TOO_LARGE",
-      "errorReferenceCode": "1b303ae2-7b15-40e2-873a-7627d819bc6c",
-      "errorName": "The email is larger than 50 MB",
-      "source": "server",
-      "httpStatus": 413,
-      "userAction": "contact_it",
-      "userActionable": false,
-      "retryable": false,
-      "sentToSentry": false
-    },
-    {
       "errorKey": "UNSUPPORTED_MEDIA_TYPE",
       "errorReferenceCode": "d34d81bb-4d68-41a8-a039-efeca0c21f7b",
       "errorName": "The content type is not supported",
@@ -4203,29 +3746,7 @@
       "sentToSentry": true
     },
     {
-      "errorKey": "MESSAGE_NOT_FOUND",
-      "errorReferenceCode": "095e8d01-1f1f-4a1c-9eef-68c6a4d56abf",
-      "errorName": "The email was moved or deleted",
-      "source": "addin",
-      "httpStatus": null,
-      "userAction": "open_message",
-      "userActionable": true,
-      "retryable": true,
-      "sentToSentry": false
-    },
-    {
-      "errorKey": "MESSAGE_READ_FAILED",
-      "errorReferenceCode": "28f9e039-1076-44e9-88ae-fc7e3fb0bd41",
-      "errorName": "The email could not be read",
-      "source": "addin",
-      "httpStatus": null,
-      "userAction": "retry",
-      "userActionable": true,
-      "retryable": true,
-      "sentToSentry": true
-    },
-    {
-      "errorKey": "UPLOAD_FAILED",
+      "errorKey": "REPORT_SEND_FAILED",
       "errorReferenceCode": "e84a06ce-e052-40ab-aa1e-ab9331c3b4df",
       "errorName": "The report could not be sent",
       "source": "addin",

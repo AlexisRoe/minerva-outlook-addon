@@ -13,6 +13,7 @@ license: MIT
 * [Server interface](server-interface.md) - What the Minerva backend provides for the add-in: endpoints, session, error format and error catalogue.
 * [Examples](examples.md) - Example requests, responses, tokens and errors, with invented data.
 * [Microsoft applications](entra-applications.md) - Definition and setup of the two Microsoft Entra applications and their permissions.
+* [Data retention](data-retention.md) - How long every kind of collected data is kept, why, how it is deleted, and which GDPR rules apply.
 
 # Development
 

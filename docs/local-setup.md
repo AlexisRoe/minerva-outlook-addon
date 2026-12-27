@@ -4,7 +4,7 @@ title: "Local setup"
 description: "How to build the local development environment with Vite, React, a NestJS dev server and HTTPS. Written for an agent."
 tags: [local-development, setup, security]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
   - id: R1
     resource: https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in
@@ -27,9 +27,6 @@ sources:
   - id: R50
     resource: https://docs.nestjs.com/faq/multiple-servers
     title: "NestJS: HTTPS"
-  - id: R50-2
-    resource: https://github.com/nestjs/docs.nestjs.com/blob/master/content/faq/multiple-servers.md
-    title: "source of the documentation"
   - id: R51
     resource: https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/sideload-outlook-add-ins-for-testing
     title: "Sideload Outlook add-ins for testing"
@@ -51,9 +48,9 @@ sources:
   - id: R57
     resource: https://docs.nestjs.com/migration-guide
     title: "NestJS: migration guide to version 12"
-  - id: R57-2
-    resource: https://github.com/nestjs/docs.nestjs.com/blob/master/content/migration.md
-    title: "source of the documentation"
+  - id: R64
+    resource: https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/add-ins-for-outlook/specify-who-can-install-and-manage-add-ins
+    title: "Who can install and manage add-ins"
 ---
 
 # Local setup
@@ -67,21 +64,19 @@ Related: [Architecture](architecture.md) · [Server interface](server-interface.
 ```mermaid
 flowchart LR
     subgraph computer["Developer's computer"]
-        browser["Browser mode<br/>fake Outlook and Graph"]
+        browser["Browser mode<br/>fake Outlook"]
         addin["Add-in, Vite + React<br/>https://localhost:4601"]
         server["Dev server, NestJS<br/>https://localhost:4602"]
         memory[("Memory only")]
     end
     outlook["Outlook<br/>test mailbox"]
     entra["Microsoft Entra ID<br/>test tenant"]
-    graphApi["Microsoft Graph"]
 
     browser --> addin
     outlook -->|"Sideloaded manifest"| addin
     addin -->|"HTTPS, bearer token"| server
     server --> memory
     addin -.->|"Outlook mode only"| entra
-    addin -.->|"Outlook mode only"| graphApi
     server -.->|"Outlook mode only: public keys"| entra
 ```
 
@@ -91,12 +86,12 @@ There are two modes. One command starts both programs in the same mode, so they 
 |---|---|---|
 | Command | `npm run dev` | `npm run dev:outlook` |
 | Runs in | A normal browser tab | Outlook with the sideloaded manifest |
-| Office.js data, email | Invented examples | The open email in a **test mailbox** |
+| Office.js data | Invented examples | The open email in a **test mailbox** |
 | Microsoft sign-in | Test token from the dev server | Real, through NAA, in a test tenant |
 | Minerva API | Dev server | Dev server |
 | Needs an account | No | Microsoft 365 test tenant |
 
-**The dev server never changes a mailbox.** It only simulates the worker: the report status advances, but the email stays where it is. App 2 and its certificate are not used locally.
+**The dev server never reads or changes a mailbox.** It only simulates the worker: the report status advances, but the email is neither read nor moved. App 2 and its certificate are not used locally.
 
 ## 2. Decisions
 
@@ -110,10 +105,11 @@ There are two modes. One command starts both programs in the same mode, so they 
 | Code style | Biome preset of `minerva-ui-lib` | Includes its security rules |
 | Interface tests | Vitest in real Chromium | The library's own setup |
 | Ports | 4601 add-in, 4602 dev server | Free next to the Minerva stack (4101 to 4502) |
-| Manifest permission | `ReadWriteMailbox` | Chosen by the project owner. It allows reading, writing and sending in the whole mailbox [^R55]. The add-in itself only reads; Graph stays at `Mail.Read` |
+| Manifest permission | `ReadItem` | The add-in only needs the ID of the open email [^R55] |
+| Error tracking | Sentry built in, switched off | Without an address nothing is sent. Errors show the correlation ID instead |
 | Outlook without NAA | Error `CLIENT_UNSUPPORTED` | One sign-in path |
-| Languages | `en`, `de`, `es`, `fr`, `nl`, `pt`, `ar`, `zh` | Same as the existing button |
-| Nest CLI | Not used, `tsc` builds the server | Version 12.1 of the CLI brings its own TypeScript 6 [^R57] |
+| Languages | `en`, `de`, `es`, `fr`, `nl`, `pt` | Same as the existing button, without Arabic and Chinese (D26) |
+| Nest CLI | Not used, `tsc` builds the server | Version 12.1 of the CLI depends on its own TypeScript 6, according to its npm package. The code generators need it too [^R57] |
 
 ## 3. Requirements
 
@@ -143,10 +139,11 @@ Steps only a person can do:
 │   │   ├── manifest/manifest.local.xml
 │   │   ├── public/             icons, keep-history.js
 │   │   ├── src/
-│   │   │   ├── adapters/       office, auth, graph, minerva
+│   │   │   ├── adapters/       office, auth, minerva
 │   │   │   ├── demo/           fake adapters for browser mode
 │   │   │   ├── errors/         add-in errors from the catalogue
 │   │   │   ├── locales/        one file per language
+│   │   │   ├── platform/       sentry
 │   │   │   ├── screens/        one per step of the user flow
 │   │   │   ├── app.css  app.tsx  main.tsx
 │   │   ├── biome.json  index.html  support.html
@@ -176,7 +173,7 @@ Tested together on 2026-12-27, all at least 7 days old except `minerva-ui-lib`. 
 | Where | Packages |
 |---|---|
 | Root, dev | `typescript` 7.1.2, `@types/node` 26.6.12, `@biomejs/biome` 2.6.11, `office-addin-manifest` 3.0.1 |
-| Add-in | `minerva-ui-lib` 1.0.0, `react` and `react-dom` 19.3.1, `i18next` 27.2.16, `react-i18next` 18.0.4, `zustand` 5.1.0, `@azure/msal-browser` 5.32.0 |
+| Add-in | `minerva-ui-lib` 1.0.0, `react` and `react-dom` 19.3.1, `i18next` 27.2.16, `react-i18next` 18.0.4, `zustand` 5.1.0, `@azure/msal-browser` 5.32.0, `@sentry/react` 11.28.0 (chosen later, not part of the test) |
 | Add-in, dev | `vite` 8.4.4, `@vitejs/plugin-react` 6.3.1, `tailwindcss` and `@tailwindcss/vite` 4.3.5, `vitest` and `@vitest/browser-playwright` 5.1.2, `playwright` 1.66.1, `@types/office-js` 1.0.618, `@types/react` 19.3.4, `@types/react-dom` 19.3.0 |
 | Dev server | `@nestjs/common`, `@nestjs/core` and `@nestjs/platform-express` 12.7.3, `reflect-metadata` 0.2.2, `rxjs` 7.8.2, `jose` 6.3.1, `ajv` 8.20.0, `ajv-formats` 3.0.1 |
 | Dev server, dev | `@nestjs/testing` 12.7.3, `vitest` 5.1.2, `@types/express` 5.0.6 |
@@ -191,18 +188,22 @@ engine-strict=true
 # Days a version must have been public. Own library exempt.
 min-release-age=7
 min-release-age-exclude[]=minerva-ui-lib
-# Install scripts run only after a review; packages come only from the registry.
+# Install scripts run only after a review. Dependencies of dependencies cannot come from git or web addresses.
 strict-allow-scripts=true
 allow-git=root
 allow-remote=root
 ```
 
+The 7 days only apply when npm **chooses** a version. `npm ci` installs what is in `package-lock.json`, even if it is younger [^R45]. Check changes to this file in every review.
+
 ### `package.json`
+
+The file already exists with name, version and license. Extend it and keep its current version:
 
 ```json
 {
   "name": "minerva-outlook-addon",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -225,7 +226,7 @@ allow-remote=root
 }
 ```
 
-`npm run manifest:check` sends the manifest to a Microsoft service for checking [^R53]. It must not contain secrets, which a manifest never should.
+`npm run manifest:check` sends the manifest to a Microsoft service for checking [^R53]. It must not contain secrets, which a manifest never should. The page does not mention the transfer; it is visible in the source code of the package `office-addin-manifest`.
 
 ### `biome.json`
 
@@ -252,7 +253,7 @@ The existing file already covers `node_modules`, `dist` and `.env*`. Add `.cert/
 
 ## 6. HTTPS
 
-Office add-ins need HTTPS [^R54]. Both programs use the same certificate. It is made for this repository and not shared with the Minerva repository, so one leaked key does not affect both.
+Outlook on the web requires HTTPS, and Microsoft strongly recommends it everywhere [^R54]. Both programs use the same certificate. It is made for this repository and not shared with the Minerva repository, so one leaked key does not affect both.
 
 `scripts/certs.ts`:
 
@@ -289,8 +290,8 @@ Rules:
 
 1. Stop if the certificate is missing.
 2. Build the dev server once with `tsc -p apps/dev-server`. Stop on errors.
-3. Set `VITE_HOST` to `browser` or `outlook`, and `AUTH_MODE` to `mock` or `entra`. Only this script sets them.
-4. Start three processes: `tsc --watch` for the server, `node --watch-path=apps/dev-server/dist apps/dev-server/dist/main.js`, and `vite`.
+3. Set `VITE_HOST` to `browser` or `outlook`, and `AUTH_MODE` to `mock` or `entra`. Only this script sets them. In Outlook mode, stop if `.env.local` is missing.
+4. Start three processes: `tsc --watch` for the server, `node --env-file-if-exists=.env.local --watch-path=apps/dev-server/dist apps/dev-server/dist/main.js`, and `vite`.
 5. When one of them ends, or on `SIGINT` and `SIGTERM`, stop all of them.
 
 ## 7. Add-in
@@ -299,20 +300,23 @@ Rules:
 
 ```ts
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineMinervaConfig } from 'minerva-ui-lib/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const cert = (name: string) => readFileSync(new URL(`../../.cert/${name}`, import.meta.url))
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
+  const sentryDsn = loadEnv(mode, root).VITE_SENTRY_DSN
   // "serve" covers the dev server and the preview. A build needs no certificate.
   const https = command === 'serve' ? { cert: cert('localhost.pem'), key: cert('localhost-key.pem') } : undefined
   return defineMinervaConfig({
     profile: 'outlook-addin',
-    connectSrc: ['https://graph.microsoft.com', 'https://localhost:4602'],
+    connectSrc: ['https://localhost:4602', ...(sentryDsn ? [new URL(sentryDsn).origin] : [])],
     frameAncestors: ['https://outlook.cloud.microsoft'],
     overrides: {
-      envDir: '../..',
+      envDir: root,
       ...(https && { server: { port: 4601, https }, preview: { port: 4601, https } }),
     },
   })
@@ -351,13 +355,12 @@ export default defineConfig(({ command }) => {
 
 ### Adapters
 
-Everything outside the add-in is behind four interfaces. The screens do not know which implementation they use.
+Everything outside the add-in is behind three interfaces. The screens do not know which implementation they use.
 
 | Adapter | Outlook mode | Browser mode |
 |---|---|---|
-| `office` | Office.js: ready check, open item, user, `roamingSettings`, close | Invented email, preferences in memory |
-| `auth` | MSAL with NAA: backend token and Graph token | Test token from `POST /dev/token` |
-| `graph` | Graph with `Mail.Read` | Invented raw emails |
+| `office` | Office.js: ready check, ID and `internetMessageId` of the open item, user, `roamingSettings`, close | Invented IDs, preferences in memory |
+| `auth` | MSAL with NAA: backend token | Test token from `POST /dev/token` |
 | `minerva` | Dev server over HTTPS | The same |
 
 All of them are chosen **together, at one place**:
@@ -377,11 +380,13 @@ Because of `import.meta.env.DEV`, the fake adapters are **not part of a producti
 |---|---|
 | Tokens | Only in memory. MSAL with `cacheLocation: 'memoryStorage'`. The existing button uses `localStorage`; that is not adopted |
 | Authority | The tenant's own address, not `/common` |
-| Email content | Show it only with `UntrustedText`, `UntrustedEmailAddress` and `UntrustedUrl` from `minerva-ui-lib/security`. Never as HTML or as a link |
+| Foreign text | The add-in shows no email content. Should a text from an email ever be displayed, use only `UntrustedText`, `UntrustedEmailAddress` and `UntrustedUrl` from `minerva-ui-lib/security` |
 | Texts | All in `locales/`, none in components. `en` is bundled, the others are loaded on demand from the own build |
-| Library words | `minerva-ui-lib` has its own words only in `en`, `de` and `es`. In the other five languages they stay English until the library adds them |
-| Arabic | Set `dir="rtl"` on `<html>` for `ar` and `ltr` for the others. Use logical classes such as `ms-4` instead of `ml-4`. The library does not document right-to-left support, so test every screen |
+| Choice of language | First the exact language from Outlook (`de-DE`), then the base language (`de`), then `en`. Calculate this **before** calling `createI18n` and pass the result as `language`. The library only accepts an exact match and otherwise uses the language of the browser |
+| Library words | `minerva-ui-lib` has its own words only in `en`, `de` and `es`. In the other three languages they stay English until the library adds them ([issue 170](https://github.com/AlexisRoe/minerva-ui-lib/issues/170)) |
+| Arabic and Chinese | Not offered until the library supports them ([issue 170](https://github.com/AlexisRoe/minerva-ui-lib/issues/170)). Do not take over `ar` and `zh` from the existing button. Still use logical classes such as `ms-4` instead of `ml-4`, so that Arabic can be added later without rebuilding the layout |
 | Colour mode | `useGround` and `useSystemGround` from the library, driven by the preference |
+| Sentry | One module in `platform/sentry`, with the rules from [Server interface](server-interface.md#51-what-is-sent-to-sentry). Without `VITE_SENTRY_DSN` it is not started and sends nothing |
 | Navigation | `MemoryRouter`, or one state for the current screen. The task pane has no address bar |
 | Missing components | Open an issue in `minerva-ui-lib`, no workaround in the add-in |
 
@@ -393,14 +398,12 @@ Because of `import.meta.env.DEV`, the fake adapters are **not part of a producti
 |---|---|
 | `Id` | A new UUID v4, created once and then never changed. Not the ID of the existing button |
 | `DisplayName` | `Minerva (local)`, so it cannot be confused with the real add-in |
-| `Permissions` | `ReadWriteMailbox` |
+| `Permissions` | `ReadItem` |
 | `Requirements` | `Mailbox` 1.5 |
 | Desktop | `MessageReadCommandSurface` with one button and `ShowTaskpane`, icons 16, 32 and 80 px |
-| Mobile | `VersionOverridesV1_1` inside `VersionOverridesV1_0`, with `MobileFormFactor` and `MobileMessageReadCommandSurface`. Icons 25, 32 and 48 px, each in scale 1, 2 and 3 [^R49] |
+| Mobile | **Not included in the first version** (D31). Later: `VersionOverridesV1_1` inside `VersionOverridesV1_0`, with `MobileFormFactor`, `MobileMessageReadCommandSurface` and its own icons [^R49] |
 | All addresses | `https://localhost:4601/…` |
 | `SupportsSharedFolders` | Not set, because shared mailboxes are not supported (A7) |
-
-The nine mobile icons need the sizes 25, 32, 48, 50, 64, 75, 96 and 144 px. `minerva-ui-lib` only has some of them, so create the rest from its logo.
 
 ## 8. Dev server
 
@@ -440,11 +443,12 @@ HTTPS works with NestJS's `httpsOptions` [^R50].
 
 ### Interface
 
-The dev server implements all 10 operations of the [OpenAPI file](openapi/outlook.openapi.json) below `/api/outlook/v1`.
+The dev server implements all 9 operations of the [OpenAPI file](openapi/outlook.openapi.json) below `/api/outlook/v1`.
 
-- **Input and output are checked against the OpenAPI file** with Ajv (`ajv/dist/2020.js`, `ajv-formats`). A wrong request returns `400 VALIDATION_FAILED`. A wrong response of the dev server itself fails loudly, so the mock cannot drift from the definition.
+- **Input and output are checked against the OpenAPI file** with Ajv (`ajv/dist/2020.js`, `ajv-formats`, option `strict: false` because of the OpenAPI keywords). A wrong request returns `400 VALIDATION_FAILED`. A wrong response of the dev server itself fails loudly, so the mock cannot drift from the definition. The responses in the OpenAPI file allow additional fields, so a test also checks that the dev server sends none.
 - **Errors** come from one exception filter that reads `x-error-catalogue` in the OpenAPI file. Error codes are not typed in a second time.
-- **Raw emails** are read as a stream. The server counts the bytes, stops with `413` above 52,428,800, calculates the SHA-256 hash and **discards the content**. Only size and hash are kept, also in Outlook mode.
+- **Emails** are never read, also in Outlook mode. The simulated worker derives an invented immutable ID from the item ID, always the same one.
+- **Request size:** more than 64 KB is rejected.
 - **Session tokens** are 32 random bytes. Only their SHA-256 hash is stored.
 - **All responses** carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
@@ -467,7 +471,7 @@ These routes are outside `/api/outlook/v1` and only registered in mock mode, exc
 | Route | Purpose |
 |---|---|
 | `POST /dev/token` | Test token for a person: `linked`, `unlinked`, `deactivated` |
-| `POST /dev/scenario` | Next answers: a certain error from the catalogue, a delay, an expired session |
+| `POST /dev/scenario` | Next answers: a certain error from the catalogue, a delay, an expired session, an expired draft |
 | `POST /dev/reset` | Empties the memory. In both modes |
 
 They only accept `Content-Type: application/json` and the origin `https://localhost:4601`, so other websites cannot call them.
@@ -478,30 +482,32 @@ They only accept `Content-Type: application/json` and the origin `https://localh
 - One Minerva account for linking: `test.user` with the password `local-test-only`. An invented fixture, not a secret.
 - `CheckResponse` in all three variants: open, already reported, deactivated.
 - Settings with each action: none, junk, quarantine, delete, and with automatic reporting on and off.
+- Reports with a raw email that is stored, too large and not available.
 - The simulated worker moves a report through the [states](data-model.md). With `DEV_FAST_TIMERS=true`, 30 seconds become 3 and 10 minutes become 1.
 
 ### Configuration
 
-`.env.example` in the root. Values belong in `.env.local`, which is not committed.
+**Browser mode needs no configuration:** the defaults are in the code. Outlook mode needs `.env.local` in the root, which is not committed. `.env.example` shows its structure.
 
-| Variable | Used by | Content |
-|---|---|---|
-| `VITE_API_BASE_URL` | Add-in | `https://localhost:4602/api/outlook/v1` |
-| `VITE_ENTRA_CLIENT_ID` | Add-in | Client ID of the local test application |
-| `VITE_ENTRA_TENANT_ID` | Add-in | ID of the test tenant |
-| `ENTRA_CLIENT_ID`, `ENTRA_TENANT_ID` | Dev server | The same two IDs |
-| `DEV_FAST_TIMERS` | Dev server | `true` or `false` |
+| Variable | Used by | Content | Default in browser mode |
+|---|---|---|---|
+| `VITE_API_BASE_URL` | Add-in | Address of the API | `https://localhost:4602/api/outlook/v1`, also in Outlook mode |
+| `VITE_ENTRA_CLIENT_ID` | Add-in | Client ID of the local test application | Not used |
+| `VITE_ENTRA_TENANT_ID` | Add-in | ID of the test tenant | Not used |
+| `ENTRA_CLIENT_ID`, `ENTRA_TENANT_ID` | Dev server | The same two IDs | The invented IDs from [examples.md](examples.md#11-backend-token-jwt), for `aud` and `tid` of the test token |
+| `VITE_SENTRY_DSN` | Add-in | Address of a Sentry test project | Empty, Sentry stays off |
+| `DEV_FAST_TIMERS` | Dev server | `true` or `false` | `false` |
 
-None of them is a secret, and the local setup needs none. Everything with `VITE_` ends up in the browser. The dev server loads the file with `node --env-file-if-exists=.env.local`, checks it at the start and stops if a value for the chosen mode is missing.
+None of them is a secret, and the local setup needs none. Everything with `VITE_` ends up in the browser. In Outlook mode, both programs check their values at the start and stop if one is missing. These defaults are only used in development and are not part of a production build.
 
 ## 9. Outlook mode
 
-**Only with a test tenant and test emails.** Never sideload the local manifest into a mailbox with real emails: with `ReadWriteMailbox`, every script on `https://localhost:4601` could change that mailbox.
+**Only with a test tenant and test emails.** Never sideload the local manifest into a mailbox with real emails: every script on `https://localhost:4601` could read the open email.
 
 1. **Create a separate Microsoft application** in the test tenant, following App 1 in [entra-applications.md](entra-applications.md#app-1-minerva-add-in). Use the redirect URI `brk-multihub://localhost:4601` with the platform "Single-page application" [^R1]. Never add `localhost` to the production application.
 2. Enter the IDs in `.env.local`.
 3. Run `npm run dev:outlook` and open `https://localhost:4601` once in the browser, to see that the certificate is trusted.
-4. **Sideload the manifest** [^R51]: open `https://aka.ms/olksideload`, then "My add-ins", "Custom Addins", "Add a custom add-in", "Add from File", and choose `manifest.local.xml`.
+4. **Sideload the manifest** [^R51]. The test user needs the Exchange role "My Custom Apps", which is on by default [^R64]: open `https://aka.ms/olksideload`, then "My add-ins", "Custom Addins", "Add a custom add-in", "Add from File", and choose `manifest.local.xml`.
 5. Afterwards, remove the add-in in the same place.
 
 Good to know:
@@ -526,7 +532,8 @@ Each rule has a check, so it does not depend on attention:
 | Test routes only in mock mode | Test: `/dev/token` returns `404` in `entra` mode |
 | Fake adapters not in the build | Test: a marker text from `demo/` is not in `dist/` |
 | No tokens in browser storage | Biome rule of the library, and a test after the sign-in |
-| No raw emails kept | Test: after the upload, the store holds only size and hash |
+| No email content on the computer | The dev server has no route that accepts an email. Test: requests above 64 KB are rejected |
+| Nothing sent to Sentry | Test: without `VITE_SENTRY_DSN`, an error causes no request to another address |
 | No tokens, passwords or email content in logs | Test with a captured log |
 | Strict Content Security Policy | `minerva-ui-lib doctor` |
 | No unknown install scripts, exact versions | `.npmrc`, `minerva-ui-lib doctor` |
@@ -552,10 +559,10 @@ From [`apps/frontend/minerva-button`](https://github.com/AlexisRoe/minerva/tree/
 |---|---|
 | Session cookie | Bearer token in memory |
 | Sign-in window for Outlook without NAA (`auth-dialog.html`) | Error `CLIENT_UNSUPPORTED` |
-| Graph permissions `Mail.ReadWrite` and `Mail.Send` | `Mail.Read` |
+| Graph permissions `Mail.ReadWrite` and `Mail.Send` | No Graph permission |
 | MSAL cache in `localStorage`, authority `/common` | Memory, tenant address |
 | HTTP without a certificate | Stop |
-| Error log in `localStorage` | Sentry and the error reference |
+| Error log in `localStorage` | Sentry module, switched off locally, and the error reference |
 | Demo mode with `?demo=true` | Separate command, not in the build |
 | Mailbox 1.3 | Mailbox 1.5 |
 
@@ -572,16 +579,16 @@ One step after the other. A step is done when its check succeeds.
 | 3 | `packages/contract` | `npm run typecheck` succeeds, and the types match the OpenAPI schemas |
 | 4 | Dev server: start, CORS, OpenAPI check, error filter | All examples in the OpenAPI file pass the check; HTTPS, origin and `404` tests pass |
 | 5 | Dev server: test issuer, token check, session, linking | The token tests from [section 10](#10-security-by-design) pass |
-| 6 | Dev server: check, settings, uploads, status, undo, lessons | One test per operation and error; an upload of 52,428,800 bytes succeeds, one byte more returns `413` |
+| 6 | Dev server: check, settings, report, status, undo, lessons | One test per operation and error. Two identical reports sent at the same time create one report. Item IDs with `../`, `%2f`, `?` or `#` return `400` |
 | 7 | Add-in: shell, adapters, preferences, languages, all screens in browser mode | The complete flow from [user-flows.md](user-flows.md) works with `npm run dev`; `npx minerva-ui-lib doctor` in `apps/addin` reports no problem |
 | 8 | Manifest and Outlook mode | `npm run manifest:check` succeeds. In a test mailbox: sign-in works, and the browser console shows no blocked request that the add-in needs |
 | 9 | `npm run verify`, short instructions in `README.md` | A fresh clone starts with `npm ci`, `npm run certs`, `npm run dev` |
 
-**Tests:** `*.test.ts` run in Node, `*.test.tsx` in Chromium (`defineMinervaTestConfig`). Install the browser once with `npx playwright install chromium`. Every screen is tested in English and Arabic, light and dark.
+**Tests:** `*.test.ts` run in Node, `*.test.tsx` in Chromium (`defineMinervaTestConfig`). Install the browser once with `npx playwright install chromium`. Every screen is tested in English and German, light and dark.
 
 ## 13. What was tried
 
-The critical parts were built as a throwaway on 2026-12-27, with Node 26.15.1 on macOS, and then discarded:
+The critical parts were built as a throwaway on 2026-12-27, with Node 26.15.1 on macOS, and then discarded. The add-in still uploaded the email at that time, and the manifest still contained the mobile part and `ReadWriteMailbox`:
 
 | Part | Result |
 |---|---|
@@ -597,19 +604,20 @@ The critical parts were built as a throwaway on 2026-12-27, with Node 26.15.1 on
 
 Office.js also tries to add an inline style and a telemetry frame, and the Content Security Policy blocks both. The page still worked in the browser.
 
-**Not tried:** anything inside Outlook, the sign-in with NAA, and Windows. The Outlook profile of `minerva-ui-lib` is also marked as untested inside Outlook by its own documentation.
+**Not tried:** `ReadItem` in the manifest, the changed Vite configuration and Sentry, anything inside Outlook, the sign-in with NAA, and Windows. The Outlook profile of `minerva-ui-lib` is also marked as untested inside Outlook by its own documentation.
 
 [^R1]: [Enable SSO with nested app authentication](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in)
-[^R45]: [minerva-ui-lib: documentation](https://github.com/AlexisRoe/minerva-ui-lib/tree/main/packages/ui/docs), version 1.0.0
+[^R45]: [minerva-ui-lib: documentation](https://github.com/AlexisRoe/minerva-ui-lib/tree/main/packages/ui/docs)
 [^R46]: [mkcert](https://github.com/FiloSottile/mkcert)
 [^R47]: [npm: config](https://docs.npmjs.com/cli/v11/using-npm/config)
 [^R48]: [Biome: configuration](https://biomejs.dev/reference/configuration/)
 [^R49]: [Add support for add-in commands in Outlook on mobile](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/add-mobile-support)
-[^R50]: [NestJS: HTTPS](https://docs.nestjs.com/faq/multiple-servers). Read in the [source of the documentation](https://github.com/nestjs/docs.nestjs.com/blob/master/content/faq/multiple-servers.md)
+[^R50]: [NestJS: HTTPS](https://docs.nestjs.com/faq/multiple-servers)
 [^R51]: [Sideload Outlook add-ins for testing](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/sideload-outlook-add-ins-for-testing)
 [^R52]: [Chrome: Local Network Access](https://developer.chrome.com/blog/local-network-access)
 [^R53]: [Validate an Office add-in's manifest](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/troubleshoot-manifest)
 [^R54]: [Office add-ins manifest](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/add-in-manifests)
 [^R55]: [Outlook add-in permissions](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/understanding-outlook-add-in-permissions)
 [^R56]: [Vite: server options](https://vite.dev/config/server-options)
-[^R57]: [NestJS: migration guide to version 12](https://docs.nestjs.com/migration-guide). Read in the [source of the documentation](https://github.com/nestjs/docs.nestjs.com/blob/master/content/migration.md)
+[^R57]: [NestJS: migration guide to version 12](https://docs.nestjs.com/migration-guide)
+[^R64]: [Who can install and manage add-ins](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/add-ins-for-outlook/specify-who-can-install-and-manage-add-ins)

@@ -4,7 +4,7 @@ title: "Architecture of the Minerva Outlook add-in"
 description: "System, components, sign-in, message access, security and platform support of the Minerva Outlook add-in."
 tags: [architecture, security, authentication]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
   - id: R1
     resource: https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in
@@ -54,9 +54,6 @@ sources:
   - id: R19
     resource: https://learn.microsoft.com/en-us/graph/outlook-get-mime-message
     title: "Get MIME content of a message"
-  - id: R19-2
-    resource: https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0
-    title: "Get message"
   - id: R20
     resource: https://learn.microsoft.com/en-us/graph/outlook-immutable-id
     title: "Immutable IDs for Outlook resources"
@@ -81,9 +78,6 @@ sources:
   - id: R28
     resource: https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0
     title: "mailbox: exportItems"
-  - id: R28-2
-    resource: https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0
-    title: "createImportSession"
   - id: R29
     resource: https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac
     title: "RBAC for Applications in Exchange Online"
@@ -102,9 +96,21 @@ sources:
   - id: R36
     resource: https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0
     title: "List Exchange settings"
-  - id: R36-2
-    resource: https://learn.microsoft.com/en-us/graph/api/resources/exchangesettings?view=graph-rest-1.0
-    title: "exchangeSettings"
+  - id: R55
+    resource: https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/understanding-outlook-add-in-permissions
+    title: "Outlook add-in permissions"
+  - id: R59
+    resource: https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/outlook-add-ins-overview
+    title: "Outlook add-ins overview"
+  - id: R60
+    resource: https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference
+    title: "Optional claims reference"
+  - id: R61
+    resource: https://learn.microsoft.com/en-us/graph/api/resources/exportitemresponse?view=graph-rest-1.0
+    title: "exportItemResponse"
+  - id: R66
+    resource: https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0
+    title: "user: translateExchangeIds"
   - id: P1
     resource: "Internal research PDF of the project owner, not in this repository"
     title: "Production Authentication for an Outlook Add-in: NAA → Your Backend"
@@ -114,7 +120,7 @@ sources:
 
 Minerva Outlook Add-on: lets a user report a suspicious or spam email from Outlook to the Minerva backend, which then handles the message in Exchange Online.
 
-Related: [User flows](user-flows.md) · [Data model](data-model.md) · [Microsoft applications](entra-applications.md) · [Examples](examples.md) · [Decisions and open points](decisions.md) · [Server interface](server-interface.md) · [Local setup](local-setup.md) · [References](references.md)
+Related: [User flows](user-flows.md) · [Data model](data-model.md) · [Microsoft applications](entra-applications.md) · [Examples](examples.md) · [Decisions and open points](decisions.md) · [Server interface](server-interface.md) · [Data retention](data-retention.md) · [Local setup](local-setup.md) · [References](references.md)
 
 `[R…]` points to a source in [references.md](references.md). Statements without a reference are design choices of this project.
 
@@ -124,7 +130,7 @@ Related: [User flows](user-flows.md) · [Data model](data-model.md) · [Microsof
 flowchart LR
     user(["User"])
 
-    subgraph outlook["Outlook: web, Windows, Mac, iOS, Android"]
+    subgraph outlook["Outlook: web, Windows, Mac"]
         addin["Minerva add-in<br/>React task pane<br/>Office.js + MSAL.js"]
     end
 
@@ -146,17 +152,16 @@ flowchart LR
     sentry["Error tracking<br/>e.g. Sentry"]
 
     user --> addin
-    addin -->|"1. NAA: two access tokens"| entra
-    addin -->|"2. Read message and MIME<br/>delegated Mail.Read"| graphApi
-    addin -->|"3. Session, settings, reports"| api
+    addin -->|"1. NAA: access token"| entra
+    addin -->|"2. Session, settings, reports"| api
     api -->|"Signing keys"| entra
     api --> db
-    api --> blob
     api --> queue
     queue --> worker
     worker --> db
+    worker --> blob
     worker -->|"App-only token"| entra
-    worker -->|"Junk, quarantine, delete<br/>application permissions"| graphApi
+    worker -->|"Read, junk, quarantine, delete<br/>application permissions"| graphApi
     graphApi --- userMbx
     graphApi --- quarMbx
     addin -.->|"Scrubbed errors"| sentry
@@ -166,14 +171,14 @@ flowchart LR
 
 | Part | Responsibility |
 |---|---|
-| Add-in | UI, silent sign-in, reading the message through Graph, uploading the report. Holds no secrets. |
+| Add-in | UI, silent sign-in, sending the ID of the open email and the user's input. Holds no secrets and does not read the email content. |
 | Add-in API | Validates Entra tokens, links users, issues sessions, stores reports. Never calls Graph. |
-| Mail action worker | Moves, quarantines or deletes messages in the background and runs the daily cleanup. The only part with write access to mailboxes. |
+| Mail action worker | Reads the reported email, moves, quarantines or deletes it, and runs the daily cleanup. The only part with access to mailboxes. |
 | Entra ID | Issues tokens for the add-in (delegated) and the worker (app-only). |
-| Microsoft Graph | Read path for the add-in, write path for the worker. |
+| Microsoft Graph | Access to mailboxes, for the worker only. |
 | Error tracking | Provides the error reference shown to the user. |
 
-Separating the API from the worker keeps the powerful mailbox permission away from the internet-facing component.
+Separating the API from the worker keeps the certificate with the powerful mailbox permission away from the internet-facing component. It does not protect against everything: someone who takes over the API could still give the worker false orders. The worker therefore only carries out the few operations described here and only takes orders from the job queue.
 
 ## 2. Add-in components
 
@@ -194,7 +199,6 @@ flowchart TB
         office["Office service<br/>onReady, item, language"]
         prefs["Preferences service<br/>language, font size, theme"]
         auth["Auth service<br/>MSAL NAA"]
-        graphClient["Graph client<br/>message and MIME"]
         apiClient["Minerva API client<br/>session in memory"]
         errors["Error service<br/>codes and references"]
     end
@@ -204,10 +208,8 @@ flowchart TB
     ui <--> prefs
     prefs --> office
     flow --> auth
-    flow --> graphClient
     flow --> apiClient
     flow --> errors
-    graphClient --> auth
     apiClient --> auth
 ```
 
@@ -236,19 +238,18 @@ The add-in signs in with MSAL.js and nested app authentication (NAA), which Micr
 
 | Application | Purpose | Permissions |
 |---|---|---|
-| App 1: Minerva Add-in | Signs in the user, reads the open email | Delegated: `Access.AsUser`, `Mail.Read` |
-| App 2: Minerva Mail Handler | Moves, quarantines, deletes and restores emails | Application: `Mail.ReadWrite`, `MailboxItem.ImportExport.All`, `MailboxFolder.Read.All`, `User.Read.All` |
+| App 1: Minerva Add-in | Signs in the user | Delegated: `Access.AsUser` |
+| App 2: Minerva Mail Handler | Reads, moves, quarantines, deletes and restores emails | Application: `Mail.ReadWrite`, `MailboxItem.ImportExport.All`, `MailboxFolder.Read.All`, `User.Read.All` |
 
 The full definition, including the restriction to selected mailboxes, is in [Microsoft applications](entra-applications.md).
 
-### 3.2 Two tokens, one resource each
+### 3.2 One token for the backend
 
-An access token is valid for one resource. The add-in therefore makes two separate `acquireTokenSilent` calls:
+The add-in requests one access token with `acquireTokenSilent`. It has no access to Microsoft Graph.
 
 | Token | Scope | Sent to | Used for |
 |---|---|---|---|
 | Backend token | `api://<app-1-client-id>/Access.AsUser` | Minerva API only | Proving who the user is |
-| Graph token | `Mail.Read` | `graph.microsoft.com` only | Reading the open message and its MIME |
 
 - The backend must reject Graph tokens. Microsoft calls accepting them a confused deputy problem, and they cannot be validated by third parties [^R7].
 - The ID token must never leave the add-in [^R2].
@@ -257,7 +258,7 @@ An access token is valid for one resource. The add-in therefore makes two separa
 
 ### 3.3 Token validation in the backend
 
-All checks must pass before any user lookup. Rejection returns a generic `401`; the exact reason is only logged.
+All checks must pass before any user lookup. Rejection returns a generic `401`; the exact reason is only logged. The one exception is a token with a different `tid`: it is rejected with `403 TENANT_UNKNOWN` before the signature is checked, so that the user gets a helpful message.
 
 | # | Check | Expected | Source |
 |---|---|---|---|
@@ -270,7 +271,7 @@ All checks must pass before any user lookup. Rejection returns a generic `401`; 
 | 7 | `tid` | The one tenant ID configured for this installation | [^R9] |
 | 8 | `scp` | Contains `Access.AsUser` | [^R8] |
 | 9 | `azp` | Client ID of App 1 (defence in depth) | [^P1] (§8.2) |
-| 10 | `idtyp` | Not `app` | [^P1] (§8.2) |
+| 10 | `idtyp` | Not `app`. An additional check: Microsoft only sends this claim if App 1 requests it [^R60]. App-only tokens already fail check 8 | [^P1] (§8.2) |
 | 11 | `oid` | Present | [^R8] |
 
 ### 3.4 User identity
@@ -280,7 +281,7 @@ The user key is **`tid` + `oid`**, as Microsoft recommends [^R9]. It replaces th
 ### 3.5 Minerva session
 
 - The first request of the add-in creates the session. For an account that is not linked yet, it can only be used for linking, see [Server interface](server-interface.md#2-session).
-- After validation, the API issues a random opaque token valid for **1 hour**. It is not a JWT and contains no information, see [Examples](examples.md#12-minerva-session-token-not-a-jwt). The server stores only its hash, so a session can be revoked at any time.
+- After validation, the API issues a random opaque token valid for **1 hour**. It is not a JWT and contains no information, see [Examples](examples.md#12-minerva-session-token-not-a-jwt). The server stores only its hash, in a cache such as Redis that removes the entry after 1 hour. A session can be ended earlier at any time. If the cache is lost, the add-in simply signs in again.
 - The add-in keeps it **in memory only** and sends it as `Authorization: Bearer`. There is no cookie: Outlook webviews can block third-party cookies [^R12], and without a cookie there is no CSRF surface.
 - There is no refresh token. When the session has expired, the API returns `401` and the add-in repeats the silent login once.
 - If Entra or the API demands extra verification (claims challenge), the add-in passes the challenge to MSAL and retries once [^P1] (§6.3).
@@ -294,6 +295,9 @@ The first sign-in links an Entra identity to a Minerva account. This endpoint ac
 - A Microsoft account links to exactly one Minerva account. A Minerva account can have several linked Microsoft accounts. An existing link is never overwritten silently.
 - There is no additional MFA step in Minerva. The user is already signed in with Microsoft, where the customer can require MFA through its own policies.
 - Passwords are never logged or sent to error tracking. Every link is audited.
+- `USER_DISABLED` is only returned after a correct password. Otherwise it would reveal which accounts exist.
+
+**Accepted risk:** anyone who knows a Minerva password can link their own Microsoft account to that Minerva account. Their reports then appear under the name of the owner. The owner is not notified, and the link survives a password change. Only the audit log shows it. The project owner accepted this (D30).
 
 ### 3.7 Logout
 
@@ -303,20 +307,31 @@ The settings panel in the add-in offers a logout. It removes the link between **
 - Other Microsoft accounts linked to the same Minerva account stay linked.
 - The Minerva account, its reports and the personal preferences are kept. Reports already submitted are still processed.
 - The user stays signed in to Microsoft and Outlook. MSAL's logout functions are not available with NAA [^R1].
-- The next time the add-in is opened, the login form appears, where the same or a different Minerva account can be linked.
+- The add-in then creates a new session, which is not linked, and shows the login form. The same or a different Minerva account can be linked there.
 - Every logout is audited.
 
 ## 4. Message access
 
-### 4.1 Reading (add-in)
+### 4.1 Finding and reading the email
 
-The add-in reads through Graph on every platform. Outlook's own `getAsFileAsync` needs Mailbox 1.14, while mobile stops at 1.5 [^R14] [^R17].
+The add-in only sends the ID of the open email. **The server reads the email itself**, so a manipulated add-in cannot submit invented content.
 
-1. Get the item ID from Office.js. On mobile it is already in REST format; elsewhere it must be converted with `convertToRestId`, which mobile does not support [^R18] [^R17].
-2. Load the metadata with the header `Prefer: IdType="ImmutableId"`, so the ID survives a move to another folder [^R20].
-3. Load the raw email with `GET /me/messages/{id}/$value` [^R19].
+1. **Add-in:** gets the item ID and the `internetMessageId` from Office.js. It converts the item ID with `convertToRestId` [^R18]. On mobile it is already in REST format [^R17]. `ReadItem` is enough for this [^R13].
+2. **API:** checks the format and searches its own database for a report of this user with this item ID. Microsoft Graph is not needed when the add-in opens.
+3. **After the report was sent, the worker** immediately loads the metadata [^R21] and the raw email with `GET /users/{oid}/messages/{id}/$value` [^R19].
 
-`receivedDateTime` also comes from Graph [^R21], because Office.js only offers `dateTimeCreated` [^R13].
+**Moved emails:** the item ID from Office.js changes when an email is moved to another folder. The immutable ID does not [^R20], but only Graph provides it, not Office.js. The design therefore covers both cases:
+
+| Who moved the email | How it is recognized |
+|---|---|
+| Minerva, by a mail action or undo | The worker gets the new item ID with `translateExchangeIds` [^R66] and saves it with the report. The next message check finds it |
+| The user or an Outlook rule | The item ID is unknown, but the user has already reported an email with the same `internetMessageId`. The add-in then shows the report form and never reports automatically. If the user sends it, the worker compares the immutable IDs. For the same email, it marks the new report as `duplicate` and does nothing else |
+
+An equal `internetMessageId` alone never leads to the "already reported" screen, because the sender controls it.
+
+The raw email and its metadata are available to analysis and staff as soon as they are stored, also for automatic reports. Staff may therefore already have seen an email when the user takes the report back (D29).
+
+**Raw email above 50 MB:** the worker counts the bytes while reading and stops at 52,428,800. The report stays valid and shows staff that the raw email is missing because of its size. The mail action still runs.
 
 ### 4.2 Handling (worker)
 
@@ -331,17 +346,21 @@ Graph `move` only works within one mailbox [^R22]. Export and import is the docu
 
 Import and export address mailboxes by their own ID. The worker looks it up with `GET /users/{id}/settings/exchange` [^R36].
 
-**Safety rule:** the original is only removed after the import has returned the new item ID. If anything fails before that, the original stays in place.
+**Safety rules:**
+
+- The mail action only starts when the raw email is stored, or is larger than 50 MB. If it cannot be read, the email stays where it is.
+- The original is only removed after the import has returned the new item ID. If anything fails before that, the original stays in place.
+- `exportItems` can report an error for a single item [^R61]. The worker checks this before importing.
 
 ### 4.3 Undo for automatic reports
 
 A user who only opened the add-in has not decided to report anything. Automatic reports can therefore be undone for a limited time (default: 10 minutes).
 
 - **Every action can be reversed during this time.** `junk` and `delete` are plain moves. `quarantine` starts with a move to Deleted Items, and the transfer to the quarantine mailbox only follows when the undo time is over.
-- **Undo is always the same step:** move the message back to its original folder, which the worker saved before acting. With immutable IDs, the message keeps its ID in the process [^R20].
+- **Undo is always the same step:** move the message back to its original folder, which the worker saves once before the first step and never overwrites. The worker uses the immutable ID, which stays the same in the process [^R20].
 - **The first move waits 30 seconds,** so the confirmation with the undo button is not cut off by the message disappearing.
-- **Afterwards the uploaded data is deleted:** raw email, details and feedback, and any analysis based on them. Only an entry without content remains, so the same message is not reported automatically again.
-- **The email is restored first, and the data deleted second.** If restoring fails, the uploaded copy is kept.
+- **Afterwards the stored data is deleted:** raw email, details and feedback, and any analysis based on them. Only an entry without content remains, so the same message is not reported automatically again.
+- **The email is restored first, and the data deleted second.** If restoring fails, the stored copy is kept.
 
 The trade-off: with `quarantine`, the user can still open the message in Deleted Items during the undo time.
 
@@ -350,8 +369,10 @@ The trade-off: with `quarantine`, the user can still open the message in Deleted
 The worker can write to mailboxes, so a manipulated request must not be able to reach someone else's email:
 
 - The mailbox always comes from the `oid` of the **session**, never from the request body. It is stored with the report, so pending actions still work after a logout.
-- Before acting, the worker loads the message from that mailbox and compares its `internetMessageId` with the report.
+- The item ID may only contain letters, digits, `_`, `-` and `=`. The API and the worker both check this. The worker inserts it into the Graph address as exactly one encoded path segment, so it cannot point to another mailbox or a folder.
+- Before acting, the worker loads the message and compares its `internetMessageId` with the value from the message check. If they differ, nothing happens to the email.
 - App 2 is limited to the intended mailboxes with Exchange RBAC for Applications [^R29], see [Microsoft applications](entra-applications.md#restricting-the-mailboxes).
+- The server compares `automatic` and `type` with the settings that applied at the message check.
 - Undo is only possible for the user's own reports, and only moves a message back to its saved folder.
 
 ## 5. Security and privacy
@@ -359,25 +380,21 @@ The worker can write to mailboxes, so a manipulated request must not be able to 
 | Topic | Rule |
 |---|---|
 | Undone reports | Raw email, details and feedback are deleted. Copies in backups disappear with the normal backup rotation |
-| Raw emails | Treated as potentially malicious: encrypted at rest, never rendered in the add-in, analysed only in isolation |
+| Raw emails | Treated as potentially malicious: encrypted at rest, never sent to the add-in, analysed only in isolation |
+| Manifest permission | `ReadItem`: the add-in can only access the open email [^R55] |
 | Personal data | Reports contain third-party content. Raw emails and report details are deleted after 1 year, see [Retention](#51-retention) |
 | Error tracking | Only the fields listed in [Server interface](server-interface.md#51-what-is-sent-to-sentry). No subject, addresses, MIME, tokens or passwords |
 | API | Routes below `/api/outlook/v1`, see [Server interface](server-interface.md) |
 | CORS | Exact allowlist containing only the add-in origin |
-| Input | Everything from the add-in is untrusted, including metadata. The MIME content is authoritative for analysis |
-| Uploads | Raw emails up to 50 MB (52,428,800 bytes). The API enforces the limit while receiving, regardless of the announced size |
+| Input | Everything from the add-in is untrusted. Raw email and metadata come from the mailbox, read by the server |
+| Size | Raw emails up to 50 MB (52,428,800 bytes), counted while reading |
 | Tenant isolation | Each customer has a separate installation with its own database. Tokens from any other Microsoft tenant are rejected |
 
 ### 5.1 Retention
 
-| Data | Deleted |
-|---|---|
-| Raw email and report details | 1 year after the report was received (configurable) |
-| Raw email that was inspected and found harmless | Can be deleted earlier by security or helpdesk |
-| Raw email and report details after an undo | Immediately |
-| Unfinished drafts, including partial uploads | When the draft expires |
-| Report entry without content | Kept, so the same email is not reported twice |
-| Copy in the quarantine mailbox | 1 year after the report was received (same setting) |
+All periods, their reasons and the GDPR rules are in **[Data retention](data-retention.md)**. In short: raw emails, report details and quarantine copies are deleted after 1 year, and the remaining report entry is anonymized. Withdrawn reports lose their content immediately.
+
+**Anonymizing:** user, mailbox, email IDs, correlation ID and the name of the inspecting person are removed. Time, type, automatic or manual, action and result stay for statistics. Afterwards, nobody can see who reported an email, and if the user reports the same email again, it counts as a new report. Withdrawn reports are anonymized in the same way.
 
 **Early deletion by staff:**
 
@@ -399,21 +416,32 @@ Because raw emails can be malicious and are kept for a year, access for analysis
 
 | Client | NAA minimum [^R5] | Notes |
 |---|---|---|
-| Outlook on the web, new Outlook on Windows | Supported | Runs in the browser or WebView2 [^R11] |
-| Classic Outlook on Windows | Microsoft 365: 2409 · Retail: 2501 · LTSC: 2408 | |
+| Outlook on the web, new Outlook on Windows | Supported [^R14] | Runs in the browser or WebView2 [^R11] |
+| Classic Outlook on Windows | Microsoft 365: 2409 · Retail: 2501 · LTSC 2024: 2408 | |
 | Outlook on Mac | 16.89 | WKWebView [^R11] |
-| Outlook on iOS and Android | 4.2433.0 | Read mode; Mailbox API up to 1.5 [^R16] [^R17] |
+| Outlook on iOS and Android | 4.2433.0 | **Not in the first version**, see below. Mailbox API up to 1.5 [^R16] [^R17] |
 
+- **Phones come later:** Microsoft states that Conditional Access is not supported for add-ins on iOS and Android [^R11]. Companies that use it to require MFA could get sign-in errors, or their rules might not apply. Version 1 therefore leaves the mobile part out of the manifest until V6 and V7 are tested successfully. The rest of the design already supports phones.
 - **Manifest:** the add-in-only (XML) manifest, because the unified manifest is not supported on mobile [^R16].
 - **Minimum requirement set:** Mailbox 1.5. Newer APIs are only used after a runtime check.
 - **Not supported:** on-premises Exchange, and Outlook.com or Gmail mailboxes. NAA is unavailable in the latter two [^R5].
 
+### 6.1 Emails the add-in cannot open for
+
+Outlook does not start add-ins for some items [^R59]. The button is missing or inactive there, so the add-in cannot show an explanation. Each company tells its users what to do in these cases, for example call the helpdesk:
+
+- Emails attached to another email, and `.eml` or `.msg` files
+- Delivery reports, read receipts and similar notifications
+- Emails in group, shared or archive mailboxes and in public folders
+- Protected emails whose label forbids programmatic access
+- On phones also encrypted and digitally signed emails
+
 ## 7. Reliability
 
 - **Office.js:** `Office.onReady()` never resolves if the library is blocked by a firewall or extension [^R10]. The add-in therefore stops waiting after 10 seconds.
-- **Uploads:** both report requests are idempotent `PUT`s and can be repeated safely, in any order.
+- **Sending:** the report is one idempotent `PUT` and can be repeated safely. The server sets the status and creates the job in one database transaction, so no report gets stuck.
 - **Graph throttling:** the worker waits for `Retry-After` on `429` and otherwise uses exponential backoff [^R30].
-- **Quarantine mailbox:** all quarantined emails go into one mailbox, so per-mailbox limits apply there first. The worker limits its concurrency per mailbox [^R31].
+- **Quarantine mailbox:** all quarantined emails go into one mailbox, so per-mailbox limits apply there first: 4 requests at the same time, 10,000 requests in 10 minutes and 150 MB of uploads in 5 minutes [^R31]. An email grows by about a third during the import, so only about two of 50 MB fit into 5 minutes. The worker therefore limits both concurrency and uploaded bytes, and the remaining jobs wait.
 - **Tracing:** every request has a correlation ID that runs from the add-in through the API to the worker. The session ID connects all requests of one session.
 
 ## 8. Deployment
@@ -424,11 +452,25 @@ Minerva is a single-tenant application: one installation serves one customer and
 |---|---|
 | Outlook clients → add-in and API | HTTPS with a certificate all devices trust. For phones and home office, the servers must be reachable from the internet or through a VPN |
 | API → `login.microsoftonline.com` | Signing keys for token validation |
-| Worker → `login.microsoftonline.com`, `graph.microsoft.com` | App-only token, mail actions |
+| Worker → `login.microsoftonline.com`, `graph.microsoft.com` | App-only token, reading emails, mail actions |
 | Worker → `outlook.office365.com` | Import into the quarantine mailbox [^R27] |
 | Error tracking | Can run on the customer's servers as well. If it is turned off, the correlation ID is used as the error reference |
 
 The database, MIME storage, job queue and worker are never reachable from outside.
+
+App 2 is required in every installation, even if the configured action is `none`, because the server reads the reported emails with it.
+
+### 8.1 Before the first use: data protection
+
+Reports contain personal data of employees and third parties. The operator clarifies these points, with legal advice where needed:
+
+- Legal basis and purpose of the 1-year retention, and whether a data protection impact assessment is needed
+- Information for users: what is reported, who sees it, and that automatic reports are visible to staff at once
+- In Germany, probably the participation of the works council
+- How requests for access and erasure are handled, and what happens when employees leave
+- Whether raw emails may be used to train internal models, see [Data retention](data-retention.md#3-training-of-internal-models)
+- How long server logs, error reports and backups are kept
+- A processing agreement, if error tracking is hosted externally
 
 [^R1]: [Enable SSO with nested app authentication](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in)
 [^R2]: [NAA FAQ and legacy Exchange tokens](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/faq-nested-app-auth-outlook-legacy-tokens)
@@ -445,7 +487,7 @@ The database, MIME storage, job queue and worker are never reachable from outsid
 [^R16]: [Add-ins for Outlook on mobile](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/outlook-mobile-addins)
 [^R17]: [Outlook APIs supported on mobile](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/outlook-mobile-apis)
 [^R18]: [Outlook REST APIs from an add-in](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/use-rest-api)
-[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message) and [Get message](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0)
+[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message)
 [^R20]: [Immutable IDs for Outlook resources](https://learn.microsoft.com/en-us/graph/outlook-immutable-id)
 [^R21]: [message resource](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
 [^R22]: [message: move](https://learn.microsoft.com/en-us/graph/api/message-move?view=graph-rest-1.0)
@@ -453,11 +495,16 @@ The database, MIME storage, job queue and worker are never reachable from outsid
 [^R25]: [mailFolder resource](https://learn.microsoft.com/en-us/graph/api/resources/mailfolder?view=graph-rest-1.0)
 [^R26]: [Mailbox import and export overview](https://learn.microsoft.com/en-us/graph/mailbox-import-export-concept-overview)
 [^R27]: [Import an Exchange mailbox item](https://learn.microsoft.com/en-us/graph/import-exchange-mailbox-item)
-[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0) and [createImportSession](https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0)
+[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0)
 [^R29]: [RBAC for Applications in Exchange Online](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac)
 [^R30]: [Throttling guidance](https://learn.microsoft.com/en-us/graph/throttling)
 [^R31]: [Service-specific throttling limits](https://learn.microsoft.com/en-us/graph/throttling-limits)
 [^R32]: [Office.RoamingSettings](https://learn.microsoft.com/en-us/javascript/api/outlook/office.roamingsettings)
 [^R34]: [Office.OfficeTheme](https://learn.microsoft.com/en-us/javascript/api/office/office.officetheme)
-[^R36]: [List Exchange settings](https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0) and [exchangeSettings](https://learn.microsoft.com/en-us/graph/api/resources/exchangesettings?view=graph-rest-1.0)
+[^R36]: [List Exchange settings](https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0)
+[^R55]: [Outlook add-in permissions](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/understanding-outlook-add-in-permissions)
+[^R59]: [Outlook add-ins overview](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/outlook-add-ins-overview)
+[^R60]: [Optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
+[^R61]: [exportItemResponse](https://learn.microsoft.com/en-us/graph/api/resources/exportitemresponse?view=graph-rest-1.0)
+[^R66]: [user: translateExchangeIds](https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0)
 [^P1]: "Production Authentication for an Outlook Add-in: NAA → Your Backend", PDF dated 2026-08-29, provided by the project owner, not in this repository

@@ -1,6 +1,6 @@
 # Release notes
 
-None yet.
+* [v0.1.0: Design of the Outlook add-in](v0.1.0.md) - The complete design and the instructions for the local setup. No add-in to install yet.
 
 # How to release
 

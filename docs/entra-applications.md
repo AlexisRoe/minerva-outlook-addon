@@ -4,7 +4,7 @@ title: "Microsoft applications"
 description: "Definition and setup of the two Microsoft Entra applications and their permissions."
 tags: [entra, permissions, setup]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:15:59Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-27T22:57:58Z" }
 sources:
   - id: R1
     resource: https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in
@@ -36,9 +36,6 @@ sources:
   - id: R28
     resource: https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0
     title: "mailbox: exportItems"
-  - id: R28-2
-    resource: https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0
-    title: "createImportSession"
   - id: R29
     resource: https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac
     title: "RBAC for Applications in Exchange Online"
@@ -48,15 +45,18 @@ sources:
   - id: R36
     resource: https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0
     title: "List Exchange settings"
-  - id: R36-2
-    resource: https://learn.microsoft.com/en-us/graph/api/resources/exchangesettings?view=graph-rest-1.0
-    title: "exchangeSettings"
   - id: R37
     resource: https://learn.microsoft.com/en-us/graph/api/mailbox-list-folders?view=graph-rest-1.0
     title: "List folders in a mailbox"
   - id: R38
     resource: https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messages?view=graph-rest-1.0
     title: "List messages in a folder"
+  - id: R60
+    resource: https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference
+    title: "Optional claims reference"
+  - id: R66
+    resource: https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0
+    title: "user: translateExchangeIds"
 ---
 
 # Microsoft applications
@@ -73,27 +73,25 @@ flowchart LR
 
     subgraph entra["Microsoft Entra ID"]
         app1["App 1<br/>Minerva Add-in<br/>signs in the user"]
-        app2["App 2<br/>Minerva Mail Handler<br/>moves the email"]
+        app2["App 2<br/>Minerva Mail Handler<br/>reads and moves the email"]
     end
 
     graphApi["Microsoft Graph"]
 
     addin -->|"Sign-in as user"| app1
     app1 -->|"Backend token"| addin
-    app1 -->|"Graph token: Mail.Read"| addin
     addin -->|"Backend token"| api
-    addin -->|"Read own email"| graphApi
     worker -->|"Certificate"| app2
     app2 -->|"App-only token"| worker
-    worker -->|"Move, export, import, delete"| graphApi
+    worker -->|"Read, move, export, import, delete"| graphApi
 ```
 
 | | App 1: Minerva Add-in | App 2: Minerva Mail Handler |
 |---|---|---|
-| Purpose | Authenticates the user, reads the open email | Moves, quarantines, deletes and restores emails |
+| Purpose | Authenticates the user | Reads, moves, quarantines, deletes and restores emails |
 | Acts as | The signed-in user (delegated) | Itself, without a user (application) |
 | Used by | Add-in and Add-in API | Mail action worker only |
-| Can access | Only what the user can read | Mailboxes in its assigned scope |
+| Can access | No mailbox and no Graph data | Mailboxes in its assigned scope, and the profiles of all users |
 | Credential | None | Certificate or federated credential |
 
 They stay separate so that nothing running in the user's Outlook is connected to the application that can change mailboxes.
@@ -117,8 +115,7 @@ Permissions (all delegated):
 | API | Permission | Why |
 |---|---|---|
 | App 1 itself | `Access.AsUser` | Token for the Minerva backend |
-| Microsoft Graph | `Mail.Read` | Read the open email and its raw MIME [^R19] |
-| Microsoft Graph | `openid`, `profile`, `offline_access` | Added by MSAL by default [^R2] |
+| Microsoft Graph | `openid`, `profile`, `offline_access` | Added by MSAL by default [^R2]. They give no access to emails |
 
 Relevant part of the app manifest [^R35]:
 
@@ -152,15 +149,20 @@ Relevant part of the app manifest [^R35]:
         "delegatedPermissionIds": ["<new-guid>"]
       }
     ]
+  },
+  "optionalClaims": {
+    "accessToken": [{ "name": "idtyp" }]
   }
 }
 ```
 
-The add-in and its API share this application, as in Microsoft's sample [^R3]. That is safe here because the API needs no credential and never calls Graph. If that changes, the API should get its own application.
+`idtyp` marks app-only tokens, so the backend can recognize and reject them. Without this entry, Microsoft does not send the claim [^R60].
+
+The add-in and its API share this application, as in Microsoft's sample, which does it for simplicity [^R3]. This project considers it safe because the API needs no credential and never calls Graph. If that changes, the API should get its own application.
 
 ## App 2: Minerva Mail Handler
 
-This is the Graph application that is already deployed.
+This is the Graph application that is already deployed. **Every installation needs it**, because the server reads the reported emails with it.
 
 | Setting | Value |
 |---|---|
@@ -173,10 +175,10 @@ Permissions (all application, Microsoft Graph):
 
 | Permission | Why | Where to grant |
 |---|---|---|
-| `Mail.ReadWrite` | Check, move, restore and delete messages, clean up the quarantine folder [^R22] [^R24] [^R38] | Exchange RBAC |
+| `Mail.ReadWrite` | Read the reported email [^R19] [^R19-2], move, restore and delete it, clean up the quarantine folder [^R22] [^R24] [^R38] | Exchange RBAC |
 | `MailboxItem.ImportExport.All` | Copy into the quarantine mailbox [^R28] | Exchange RBAC |
 | `MailboxFolder.Read.All` | Find the ID of the quarantine folder during setup. Import does not accept folder IDs from the mail API [^R27] [^R37] | Exchange RBAC |
-| `User.Read.All` | Look up the mailbox ID that import and export need, with `GET /users/{id}/settings/exchange` [^R36] | Entra ID |
+| `User.Read.All` | Look up the mailbox ID that import and export need, with `GET /users/{id}/settings/exchange` [^R36], and get the new item ID after a move with `translateExchangeIds` [^R66] | Entra ID |
 
 `Mail.Send` and access to calendars or contacts are not needed and must not be granted.
 
@@ -201,6 +203,7 @@ Test-ServicePrincipalAuthorization -Identity <app-2-client-id> -Resource <mailbo
 
 - The scope must contain the quarantine mailbox as well as the users' mailboxes.
 - Existing organization-wide grants of these three permissions in Entra ID must be **removed**, otherwise the restriction has no effect [^R29].
+- **`Test-ServicePrincipalAuthorization` does not show such grants** [^R29], so its result can look correct although every mailbox is open. Setup step 4 therefore checks both.
 - Changes can take between 30 minutes and 2 hours to apply [^R29].
 
 ## Setup per installation
@@ -210,32 +213,39 @@ App 1 and App 2 are first registered as described above. Then:
 1. An administrator consents to App 1. Users are then not asked individually.
 2. An administrator consents to App 2 (`User.Read.All`).
 3. An Exchange administrator creates the scope and the role assignments for App 2.
-4. The quarantine mailbox and its folder are created, and their IDs are stored in the Minerva settings, both for the import API and for the mail API.
-5. The tenant ID and the client IDs of both applications are entered in the Minerva server configuration.
-6. The add-in, with a manifest for the installation's own domain, is deployed to the users.
+4. **Check the restriction**, at the earliest 2 hours later:
+   - In Entra ID, App 2 has only the application permission `User.Read.All`. Every other one is removed.
+   - Reading a message with App 2 works in a mailbox inside the scope.
+   - The same request **fails** in a mailbox outside the scope. If it succeeds, stop the setup.
+5. The quarantine mailbox and its folder are created, and their IDs are stored in the Minerva settings, both for the import API and for the mail API.
+6. The tenant ID and the client IDs of both applications are entered in the Minerva server configuration.
+7. The add-in, with a manifest for the installation's own domain, is deployed to the users.
 
 Admin consent URL for App 1 [^R4]:
 
 ```text
 https://login.microsoftonline.com/<tenant-id>/v2.0/adminconsent
   ?client_id=<app-1-client-id>
-  &scope=openid profile offline_access https://graph.microsoft.com/Mail.Read api://<app-1-client-id>/Access.AsUser
+  &scope=openid profile offline_access api://<app-1-client-id>/Access.AsUser
   &redirect_uri=https://<add-in-domain>/consent
 ```
 
-Line breaks are for readability only, and the values must be URL-encoded.
+Line breaks are for readability only, and the values must be URL-encoded. Microsoft's examples for this address show only Graph scopes, so try it in a test tenant first (V12).
 
 [^R1]: [Enable SSO with nested app authentication](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in)
 [^R2]: [NAA FAQ and legacy Exchange tokens](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/faq-nested-app-auth-outlook-legacy-tokens)
 [^R3]: [Sample: send identity claims using NAA](https://learn.microsoft.com/en-us/samples/officedev/office-add-in-samples/outlook-add-in-sso-naa-identity/)
 [^R4]: [Publish an add-in that uses NAA](https://learn.microsoft.com/en-us/office/dev/add-ins/publish/publish-nested-app-auth-add-in)
-[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message) and [Get message](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0)
+[^R19]: [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message)
+[^R19-2]: [Get message](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0)
 [^R22]: [message: move](https://learn.microsoft.com/en-us/graph/api/message-move?view=graph-rest-1.0)
 [^R24]: [message: permanentDelete](https://learn.microsoft.com/en-us/graph/api/message-permanentdelete?view=graph-rest-1.0)
 [^R27]: [Import an Exchange mailbox item](https://learn.microsoft.com/en-us/graph/import-exchange-mailbox-item)
-[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0) and [createImportSession](https://learn.microsoft.com/en-us/graph/api/mailbox-createimportsession?view=graph-rest-1.0)
+[^R28]: [mailbox: exportItems](https://learn.microsoft.com/en-us/graph/api/mailbox-exportitems?view=graph-rest-1.0)
 [^R29]: [RBAC for Applications in Exchange Online](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac)
 [^R35]: [App manifest (Microsoft Graph format)](https://learn.microsoft.com/en-us/entra/identity-platform/reference-microsoft-graph-app-manifest)
-[^R36]: [List Exchange settings](https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0) and [exchangeSettings](https://learn.microsoft.com/en-us/graph/api/resources/exchangesettings?view=graph-rest-1.0)
+[^R36]: [List Exchange settings](https://learn.microsoft.com/en-us/graph/api/usersettings-list-exchange?view=graph-rest-1.0)
 [^R37]: [List folders in a mailbox](https://learn.microsoft.com/en-us/graph/api/mailbox-list-folders?view=graph-rest-1.0)
 [^R38]: [List messages in a folder](https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messages?view=graph-rest-1.0)
+[^R60]: [Optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
+[^R66]: [user: translateExchangeIds](https://learn.microsoft.com/en-us/graph/api/user-translateexchangeids?view=graph-rest-1.0)
